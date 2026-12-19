@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTML Studio (POC)</title>
+<style>
+:root{--ink:#1B1F4B;--sky:#DCE4FF;--pale:#EEF2FF;--sun:#FFD23F;--tang:#FF7A3D;--mint:#1F8F74;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--sky);color:var(--ink);font:16px/1.4 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;background:var(--ink);color:#fff}
+header h1{margin:0 8px 0 0;font-size:1.25rem}
+#mode{flex:1;min-width:200px;font-size:.9rem;opacity:.85}
+button{font:inherit;font-weight:700;padding:7px 12px;border:0;border-radius:10px;background:var(--tang);color:var(--ink);cursor:pointer}
+button.ghost{background:var(--pale)}
+header button{background:var(--sun)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,textarea:focus-visible,.row:focus-visible{outline:3px solid var(--tang);outline-offset:2px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:270px 1fr 1fr;gap:10px;padding:10px}
+section{display:flex;flex-direction:column;min-height:0;min-width:0;background:#fff;border-radius:14px;overflow:hidden;border:2px solid #1B1F4B22}
+.title{padding:8px 12px;font-weight:700;background:var(--pale);border-bottom:2px solid #1B1F4B14;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--pale)}
+.bar button{padding:5px 9px;font-size:.88rem}
+#tree{flex:1;overflow:auto;padding:6px 0}
+.row{padding:5px 8px;cursor:pointer;white-space:nowrap;border-radius:8px;margin:1px 6px}
+.row:hover{background:var(--pale)}
+.row.sel{background:var(--sun)}
+.empty{padding:12px;opacity:.7}
+textarea{flex:1;width:100%;border:0;resize:none;padding:12px;font:14px/1.5 Consolas,Menlo,monospace;color:var(--ink);tab-size:2}
+textarea:disabled{background:#f4f5fa}
+iframe{flex:1;width:100%;border:0;background:#fff}
+#status{padding:6px 16px;font-size:.9rem;background:#fff;border-top:2px solid #1B1F4B14;min-height:32px}
+#status.ok{color:var(--mint)}
+@media(max-width:900px){body{height:auto;min-height:100vh}main{grid-template-columns:1fr}section{min-height:260px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>HTML Studio</h1>
+  <button id="openFolder">Open folder</button>
+  <button id="tempWs">Temporary workspace</button>
+  <div id="mode"></div>
+</header>
+<main>
+  <section id="files" aria-label="Files">
+    <div class="bar">
+      <button id="newFile" class="ghost">New file</button>
+      <button id="newFolder" class="ghost">New folder</button>
+      <button id="rename" class="ghost">Rename</button>
+      <button id="del" class="ghost">Delete</button>
+    </div>
+    <div id="tree" role="tree"></div>
+    <div class="bar">
+      <button id="imp" class="ghost">Import</button>
+      <button id="exp" class="ghost">Export .zip</button>
+      <input id="impInput" type="file" multiple hidden>
+    </div>
+  </section>
+  <section aria-label="Editor">
+    <div class="title" id="fname">No file open</div>
+    <textarea id="code" spellcheck="false" disabled placeholder="Pick a file on the left to start."></textarea>
+  </section>
+  <section aria-label="Preview">
+    <div class="title">Preview</div>
+    <iframe id="frame" title="Live preview" sandbox="allow-scripts allow-modals"></iframe>
+  </section>
+</main>
+<div id="status" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const TEXT = /\.(html?|css|js|json|txt|md|svg|xml)$/i, IMG = /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i, PAGE = /\.html?$/i;
+const MIME = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',svg:'image/svg+xml',bmp:'image/bmp',ico:'image/x-icon'};
+let root, rootName, expanded = new Set(['']), sel = null, cur = null, page = null, nodes = new Map(), timer = null, token = 0;
+
+/* ---------- Temporary in-memory folder (same API as real folder handles) ---------- */
+const notFound = () => new DOMException('Not found', 'NotFoundError');
+class MemFile {
+  constructor(n){ this.kind = 'file'; this.name = n; this.blob = new Blob([]); }
+  async getFile(){ return new File([this.blob], this.name); }
+  async createWritable(){ const s = this; let b = new Blob([]); return { async write(d){ b = d instanceof Blob ? d : new Blob([d]); }, async close(){ s.blob = b; } }; }
+}
+class MemDir {
+  constructor(n){ this.kind = 'directory'; this.name = n; this.m = new Map(); }
+  async getFileHandle(n, o = {}){ let e = this.m.get(n); if (!e){ if (!o.create) throw notFound(); e = new MemFile(n); this.m.set(n, e); } if (e.kind !== 'file') throw new DOMException('Mismatch', 'TypeMismatchError'); return e; }
+  async getDirectoryHandle(n, o = {}){ let e = this.m.get(n); if (!e){ if (!o.create) throw notFound(); e = new MemDir(n); this.m.set(n, e); } if (e.kind !== 'directory') throw new DOMException('Mismatch', 'TypeMismatchError'); return e; }
+  async removeEntry(n){ if (!this.m.delete(n)) throw notFound(); }
+  async *entries(){ for (const x of this.m) yield x; }
+}
+
+/* ---------- Helpers ---------- */
+function say(msg, good){ const s = $('#status'); s.textContent = msg; s.className = good ? 'ok' : ''; }
+const validName = n => n && n !== '.' && n !== '..' && !/[\/\\:*?"<>|]/.test(n);
+const dirname = p => p.split('/').slice(0, -1).join('/');
+async function exists(dir, n){
+  try { await dir.getFileHandle(n); return true; } catch {}
+  try { await dir.getDirectoryHandle(n); return true; } catch {}
+  return false;
+}
+function dataUrl(f, name){
+  return new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result);
+    fr.readAsDataURL(new Blob([f], { type: MIME[name.split('.').pop().toLowerCase()] || f.type })); });
+}
+async function put(dir, parts, blob){
+  let d = dir;
+  for (const s of parts.slice(0, -1)) d = await d.getDirectoryHandle(s, { create: true });
+  const w = await (await d.getFileHandle(parts.at(-1), { create: true })).createWritable();
+  await w.write(blob); await w.close();
+}
+async function copyEntry(h, dst, name){
+  if (h.kind === 'file') await put(dst, [name], await h.getFile());
+  else { const d = await dst.getDirectoryHandle(name, { create: true }); for await (const [n, c] of h.entries()) await copyEntry(c, d, n); }
+}
+
+/* ---------- Workspace ---------- */
+async function setRoot(h, name, label){
+  await flush();
+  root = h; rootName = name; expanded = new Set(['']); sel = null; cur = null; page = null;
+  $('#mode').textContent = label;
+  $('#code').value = ''; $('#code').disabled = true; $('#fname').textContent = 'No file open';
+  $('#frame').srcdoc = '';
+  await refreshTree();
+  const n = nodes.get('index.html'); if (n) await openFile(n);
+}
+async function tempWorkspace(){
+  const d = new MemDir('Temporary workspace');
+  await put(d, ['star.svg'], new Blob(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><polygon points="50,5 61,38 96,38 68,58 79,92 50,71 21,92 32,58 4,38 39,38" fill="#FFD23F" stroke="#1B1F4B" stroke-width="4"/></svg>']));
+  await put(d, ['style.css'], new Blob([`body { font-family: sans-serif; text-align: center; background: #e8f1ff; }
+h1 { color: #e0457b; }
+`]));
+  await put(d, ['index.html'], new Blob([`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>My first page</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>Hello, world!</h1>
+  <img src="star.svg" width="120" alt="A star">
+  <p>Change this text and watch the preview.</p>
+</body>
+</html>
+`]));
+  await setRoot(d, d.name, 'Temporary workspace: lives only in this tab. Use Export .zip to keep your work.');
+}
+async function openFolder(){
+  try {
+    const h = await showDirectoryPicker({ mode: 'readwrite' });
+    await setRoot(h, h.name, 'Folder on your computer: ' + h.name);
+    say('Folder opened. Changes are saved straight into it.', true);
+  } catch (e) { if (e.name !== 'AbortError') say('Could not open that folder: ' + e.message); }
+}
+
+/* ---------- File tree ---------- */
+async function refreshTree(){
+  nodes.clear();
+  const tree = $('#tree'); tree.textContent = '';
+  nodes.set('', { handle: root, kind: 'directory', name: rootName, path: '' });
+  addRow(nodes.get(''), 0);
+  await walk(root, '', 1);
+  if (sel && !nodes.has(sel.path)) sel = null;
+  if (!tree.children.length) tree.innerHTML = '<div class="empty">Empty folder</div>';
+  for (const r of tree.children) r.classList.toggle('sel', !!sel && r.dataset.path === sel.path);
+}
+function addRow(n, depth){
+  const d = document.createElement('div');
+  d.className = 'row'; d.tabIndex = 0; d.dataset.path = n.path; d.style.paddingLeft = (8 + depth * 16) + 'px';
+  const icon = n.kind === 'directory' ? (expanded.has(n.path) ? '📂' : '📁') : (IMG.test(n.name) && !TEXT.test(n.name) ? '🖼️' : '📄');
+  d.textContent = icon + ' ' + n.name;
+  d.onclick = () => pick(n.path);
+  d.onkeydown = e => { if (e.key === 'Enter') pick(n.path); };
+  $('#tree').appendChild(d);
+}
+async function walk(dir, path, depth){
+  const list = [];
+  for await (const [, h] of dir.entries()) list.push(h);
+  list.sort((a, b) => a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'directory' ? -1 : 1);
+  for (const h of list){
+    const p = path ? path + '/' + h.name : h.name;
+    const n = { handle: h, parent: dir, kind: h.kind, name: h.name, path: p };
+    nodes.set(p, n); addRow(n, depth);
+    if (h.kind === 'directory' && expanded.has(p)) await walk(h, p, depth + 1);
+  }
+}
+async function pick(p){
+  const n = nodes.get(p); if (!n) return;
+  sel = n;
+  if (n.kind === 'directory'){ if (p) expanded.has(p) ? expanded.delete(p) : expanded.add(p); await refreshTree(); }
+  else { await refreshTree(); await openFile(n); }
+}
+
+/* ---------- Open / edit / save ---------- */
+async function openFile(n){
+  await flush();
+  const f = await n.handle.getFile();
+  if (TEXT.test(n.name)){
+    cur = n; $('#code').value = await f.text(); $('#code').disabled = false; $('#fname').textContent = n.path;
+    if (PAGE.test(n.name)) page = n;
+    refreshPreview();
+  } else if (IMG.test(n.name)){
+    cur = null; $('#code').value = ''; $('#code').disabled = true; $('#fname').textContent = n.path + ' (picture)';
+    $('#frame').srcdoc = `<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#eee"><img style="max-width:100%" src="${await dataUrl(f, n.name)}">`;
+  } else say("This kind of file can't be opened here.");
+}
+async function save(){
+  if (!cur) return;
+  try {
+    const w = await cur.handle.createWritable(); await w.write($('#code').value); await w.close();
+    say('Saved ' + cur.name + ' at ' + new Date().toLocaleTimeString(), true);
+  } catch (e) { say('Could not save: ' + e.message); }
+}
+async function flush(){ if (timer){ clearTimeout(timer); timer = null; await save(); } }
+$('#code').addEventListener('input', () => {
+  clearTimeout(timer);
+  timer = setTimeout(async () => { timer = null; await save(); refreshPreview(); }, 500);
+});
+$('#code').addEventListener('keydown', e => {
+  if (e.key === 'Tab'){ e.preventDefault(); document.execCommand('insertText', false, '  '); }
+});
+addEventListener('keydown', async e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){ e.preventDefault(); await flush(); await save(); refreshPreview(); }
+});
+
+/* ---------- Preview (inlines local images, CSS and JS from the folder) ---------- */
+async function fetchRel(baseParts, rel){
+  rel = decodeURIComponent(rel.split(/[?#]/)[0]);
+  const parts = [...baseParts];
+  for (const s of rel.split('/')){ if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); }
+  let d = root;
+  for (const s of parts.slice(0, -1)) d = await d.getDirectoryHandle(s);
+  return (await d.getFileHandle(parts.at(-1))).getFile();
+}
+async function refreshPreview(){
+  if (!page) return;
+  const my = ++token;
+  const html = cur && cur.path === page.path ? $('#code').value : await (await page.handle.getFile()).text();
+  const base = dirname(page.path).split('/').filter(Boolean);
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const remote = /^(https?:|data:|blob:|\/\/|#|mailto:)/i;
+  const each = async (sel, attr, fn) => {
+    for (const el of doc.querySelectorAll(sel)){
+      const v = el.getAttribute(attr); if (!v || remote.test(v)) continue;
+      try { await fn(el, await fetchRel(base, v), v); } catch {}
+    }
+  };
+  await each('img[src],source[src],audio[src],video[src]', 'src', async (el, f, v) => el.setAttribute('src', await dataUrl(f, v)));
+  await each('link[rel~=stylesheet][href]', 'href', async (el, f) => { const s = doc.createElement('style'); s.textContent = await f.text(); el.replaceWith(s); });
+  await each('script[src]', 'src', async (el, f) => { const s = doc.createElement('script'); s.textContent = await f.text(); el.replaceWith(s); });
+  if (my === token) $('#frame').srcdoc = '<!doctype html>' + doc.documentElement.outerHTML;
+}
+
+/* ---------- Create / rename / delete ---------- */
+function targetDir(){
+  if (!sel) return { h: root, path: '' };
+  if (sel.kind === 'directory') return { h: sel.handle, path: sel.path };
+  return { h: sel.parent, path: dirname(sel.path) };
+}
+async function create(kind){
+  const t = targetDir();
+  const name = prompt(kind === 'file' ? 'Name of the new file (for example page.html)' : 'Name of the new folder');
+  if (!name) return;
+  if (!validName(name)) return say('Names can\'t contain / \\ : * ? " < > |');
+  if (await exists(t.h, name)) return say('"' + name + '" already exists here.');
+  await flush();
+  if (kind === 'file') await t.h.getFileHandle(name, { create: true }); else await t.h.getDirectoryHandle(name, { create: true });
+  if (t.path) expanded.add(t.path);
+  await refreshTree();
+  const p = t.path ? t.path + '/' + name : name;
+  sel = nodes.get(p); await refreshTree();
+  if (kind === 'file') await openFile(sel);
+  say('Created ' + name, true);
+}
+function closeIfInside(p){
+  const inside = x => x && (x.path === p || x.path.startsWith(p + '/'));
+  if (inside(cur)){ cur = null; $('#code').value = ''; $('#code').disabled = true; $('#fname').textContent = 'No file open'; }
+  if (inside(page)){ page = null; $('#frame').srcdoc = ''; }
+}
+async function rename(){
+  if (!sel || !sel.path) return say('Pick a file or folder first.');
+  const name = prompt('New name', sel.name);
+  if (!name || name === sel.name) return;
+  if (!validName(name)) return say('Names can\'t contain / \\ : * ? " < > |');
+  if (await exists(sel.parent, name)) return say('"' + name + '" already exists here.');
+  await flush();
+  const old = sel.path, np = dirname(old) ? dirname(old) + '/' + name : name;
+  await copyEntry(sel.handle, sel.parent, name);
+  await sel.parent.removeEntry(sel.name, { recursive: true });
+  closeIfInside(old);
+  if (expanded.delete(old)) expanded.add(np);
+  await refreshTree();
+  sel = nodes.get(np) || null; await refreshTree();
+  if (sel && sel.kind === 'file') await openFile(sel);
+  say('Renamed to ' + name, true);
+}
+async function remove(){
+  if (!sel || !sel.path) return say('Pick a file or folder first.');
+  if (!confirm('Delete "' + sel.name + '"? This can\'t be undone.')) return;
+  await flush();
+  const p = sel.path;
+  await sel.parent.removeEntry(sel.name, { recursive: true });
+  closeIfInside(p); sel = null;
+  await refreshTree(); say('Deleted.', true);
+}
+
+/* ---------- Import / export ---------- */
+async function addDir(dir, z){
+  for await (const [n, h] of dir.entries()){
+    if (h.kind === 'file') z.file(n, await h.getFile()); else await addDir(h, z.folder(n));
+  }
+}
+async function exportZip(){
+  if (!window.JSZip) return say('The zip library did not load. Check your internet connection.');
+  await flush();
+  const z = new JSZip(); await addDir(root, z);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(await z.generateAsync({ type: 'blob' }));
+  a.download = (rootName || 'project') + '.zip'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  say('Exported ' + a.download, true);
+}
+$('#impInput').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  const t = targetDir(); let n = 0;
+  try {
+    await flush();
+    for (const f of files){
+      if (/\.zip$/i.test(f.name)){
+        if (!window.JSZip) return say('The zip library did not load. Check your internet connection.');
+        const z = await JSZip.loadAsync(f);
+        for (const en of Object.values(z.files)){
+          if (en.dir) continue;
+          const parts = en.name.split('/').filter(Boolean);
+          if (!parts.length || parts.some(s => s === '..')) continue;
+          await put(t.h, parts, await en.async('blob')); n++;
+        }
+      } else { await put(t.h, [f.name], f); n++; }
+    }
+    if (t.path) expanded.add(t.path);
+    await refreshTree();
+    if (cur && nodes.get(cur.path)) await openFile(nodes.get(cur.path));
+    say('Imported ' + n + ' file(s) into ' + (t.path || rootName), true);
+  } catch (err) { say('Import failed: ' + err.message); }
+};
+
+/* ---------- Wire up ---------- */
+$('#openFolder').onclick = openFolder;
+$('#tempWs').onclick = tempWorkspace;
+$('#newFile').onclick = () => create('file');
+$('#newFolder').onclick = () => create('folder');
+$('#rename').onclick = rename;
+$('#del').onclick = remove;
+$('#imp').onclick = () => $('#impInput').click();
+$('#exp').onclick = exportZip;
+if (!('showDirectoryPicker' in window)){
+  $('#openFolder').disabled = true;
+  $('#openFolder').title = 'Your browser can\'t open folders. Try Chrome or Edge on a computer or Chromebook.';
+}
+tempWorkspace().then(() => say(window.showDirectoryPicker
+  ? 'Ready. Click "Open folder" to work in a real folder, or play in the temporary workspace.'
+  : 'Ready. This browser can\'t open real folders, so use Import and Export .zip to keep your work.'));
+</script>
+</body>
+</html>
