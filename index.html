@@ -126,8 +126,22 @@ async function setRoot(h, name, label){
 async function tempWorkspace(){
   const d = new MemDir('Temporary workspace');
   await put(d, ['star.svg'], new Blob(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><polygon points="50,5 61,38 96,38 68,58 79,92 50,71 21,92 32,58 4,38 39,38" fill="#FFD23F" stroke="#1B1F4B" stroke-width="4"/></svg>']));
-  await put(d, ['style.css'], new Blob([`body { font-family: sans-serif; text-align: center; background: #e8f1ff; }
-h1 { color: #e0457b; }
+  await put(d, ['style.css'], new Blob([`body {
+  font-family: sans-serif;
+  text-align: center;
+  background: #e8f1ff;
+}
+h1 {
+  color: deeppink;
+}
+`]));
+  await put(d, ['script.js'], new Blob([`// Click the button to change the heading.
+var heading = document.querySelector('h1');
+var button = document.querySelector('button');
+
+button.addEventListener('click', function () {
+  heading.textContent = 'You clicked the button!';
+});
 `]));
   await put(d, ['index.html'], new Blob([`<!doctype html>
 <html>
@@ -140,6 +154,8 @@ h1 { color: #e0457b; }
   <h1>Hello, world!</h1>
   <img src="star.svg" width="120" alt="A star">
   <p>Change this text and watch the preview.</p>
+  <button>Click me</button>
+  <script src="script.js"><\/script>
 </body>
 </html>
 `]));
