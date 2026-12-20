@@ -1,382 +1,1537 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HTML Studio (POC)</title>
-<style>
-:root{--ink:#1B1F4B;--sky:#DCE4FF;--pale:#EEF2FF;--sun:#FFD23F;--tang:#FF7A3D;--mint:#1F8F74;color-scheme:light}
-*{box-sizing:border-box}
-body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--sky);color:var(--ink);font:16px/1.4 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;background:var(--ink);color:#fff}
-header h1{margin:0 8px 0 0;font-size:1.25rem}
-#mode{flex:1;min-width:200px;font-size:.9rem;opacity:.85}
-button{font:inherit;font-weight:700;padding:7px 12px;border:0;border-radius:10px;background:var(--tang);color:var(--ink);cursor:pointer}
-button.ghost{background:var(--pale)}
-header button{background:var(--sun)}
-button:disabled{opacity:.45;cursor:not-allowed}
-button:focus-visible,textarea:focus-visible,.row:focus-visible{outline:3px solid var(--tang);outline-offset:2px}
-main{flex:1;min-height:0;display:grid;grid-template-columns:270px 1fr 1fr;gap:10px;padding:10px}
-section{display:flex;flex-direction:column;min-height:0;min-width:0;background:#fff;border-radius:14px;overflow:hidden;border:2px solid #1B1F4B22}
-.title{padding:8px 12px;font-weight:700;background:var(--pale);border-bottom:2px solid #1B1F4B14;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--pale)}
-.bar button{padding:5px 9px;font-size:.88rem}
-#tree{flex:1;overflow:auto;padding:6px 0}
-.row{padding:5px 8px;cursor:pointer;white-space:nowrap;border-radius:8px;margin:1px 6px}
-.row:hover{background:var(--pale)}
-.row.sel{background:var(--sun)}
-.empty{padding:12px;opacity:.7}
-textarea{flex:1;width:100%;border:0;resize:none;padding:12px;font:14px/1.5 Consolas,Menlo,monospace;color:var(--ink);tab-size:2}
-textarea:disabled{background:#f4f5fa}
-iframe{flex:1;width:100%;border:0;background:#fff}
-#status{padding:6px 16px;font-size:.9rem;background:#fff;border-top:2px solid #1B1F4B14;min-height:32px}
-#status.ok{color:var(--mint)}
-@media(max-width:900px){body{height:auto;min-height:100vh}main{grid-template-columns:1fr}section{min-height:260px}}
-</style>
-</head>
-<body>
-<header>
-  <h1>HTML Studio</h1>
-  <button id="openFolder">Open folder</button>
-  <button id="tempWs">Temporary workspace</button>
-  <div id="mode"></div>
-</header>
-<main>
-  <section id="files" aria-label="Files">
-    <div class="bar">
-      <button id="newFile" class="ghost">New file</button>
-      <button id="newFolder" class="ghost">New folder</button>
-      <button id="rename" class="ghost">Rename</button>
-      <button id="del" class="ghost">Delete</button>
-    </div>
-    <div id="tree" role="tree"></div>
-    <div class="bar">
-      <button id="imp" class="ghost">Import</button>
-      <button id="exp" class="ghost">Export .zip</button>
-      <input id="impInput" type="file" multiple hidden>
-    </div>
-  </section>
-  <section aria-label="Editor">
-    <div class="title" id="fname">No file open</div>
-    <textarea id="code" spellcheck="false" disabled placeholder="Pick a file on the left to start."></textarea>
-  </section>
-  <section aria-label="Preview">
-    <div class="title">Preview</div>
-    <iframe id="frame" title="Live preview" sandbox="allow-scripts allow-modals"></iframe>
-  </section>
-</main>
-<div id="status" role="status"></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Web Studio</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%2322C55E%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%2710%27%2F%3E%3Cpath%20d%3D%27M12%202a14.5%2014.5%200%200%200%200%2020%2014.5%2014.5%200%200%200%200-20%27%2F%3E%3Cpath%20d%3D%27M2%2012h20%27%2F%3E%3C%2Fsvg%3E"
+    />
+    <style>
+      :root {
+        --ink: #1b1f4b;
+        --sky: #dce4ff;
+        --pale: #eef2ff;
+        --sun: #ffd23f;
+        --tang: #ff7a3d;
+        --mint: #1f8f74;
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background: var(--sky);
+        color: var(--ink);
+        font:
+          16px/1.4 "Trebuchet MS",
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        padding: 10px 16px;
+        background: var(--ink);
+        color: #fff;
+      }
+      header h1 {
+        margin: 0 8px 0 0;
+        font-size: 1.25rem;
+      }
+      #mode {
+        flex: 1;
+        min-width: 200px;
+        font-size: 0.9rem;
+        opacity: 0.85;
+      }
+      button {
+        font: inherit;
+        font-weight: 700;
+        padding: 7px 12px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--tang);
+        color: var(--ink);
+        cursor: pointer;
+      }
+      button.ghost {
+        background: var(--pale);
+      }
+      header button {
+        background: var(--sun);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      button:focus-visible,
+      textarea:focus-visible,
+      .row:focus-visible {
+        outline: 3px solid var(--tang);
+        outline-offset: 2px;
+      }
+      main {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 270px 1fr 1fr;
+        gap: 10px;
+        padding: 10px;
+      }
+      section {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+        background: #fff;
+        border-radius: 14px;
+        overflow: hidden;
+        border: 2px solid #1b1f4b22;
+      }
+      .title {
+        padding: 8px 12px;
+        font-weight: 700;
+        background: var(--pale);
+        border-bottom: 2px solid #1b1f4b14;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .phead {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .phead button {
+        display: inline-flex;
+        padding: 4px 8px;
+      }
+      #format {
+        margin-left: auto;
+      }
+      #fname,
+      #ptitle {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 8px;
+        background: var(--pale);
+      }
+      .bar button {
+        padding: 5px 9px;
+        font-size: 0.88rem;
+      }
+      #tree {
+        flex: 1;
+        overflow: auto;
+        padding: 6px 0;
+      }
+      .row {
+        padding: 5px 8px;
+        cursor: pointer;
+        white-space: nowrap;
+        border-radius: 8px;
+        margin: 1px 6px;
+      }
+      .row:hover {
+        background: var(--pale);
+      }
+      .row.sel {
+        background: var(--sun);
+      }
+      .empty {
+        padding: 12px;
+        opacity: 0.7;
+      }
+      textarea {
+        flex: 1;
+        width: 100%;
+        border: 0;
+        resize: none;
+        padding: 12px;
+        font:
+          14px/1.5 Consolas,
+          Menlo,
+          monospace;
+        color: var(--ink);
+        tab-size: 2;
+      }
+      textarea:disabled {
+        background: #f4f5fa;
+      }
+      iframe {
+        flex: 1;
+        width: 100%;
+        border: 0;
+        background: #fff;
+      }
+      #status {
+        padding: 6px 16px;
+        font-size: 0.9rem;
+        background: #fff;
+        border-top: 2px solid #1b1f4b14;
+        min-height: 32px;
+      }
+      #status.ok {
+        color: var(--mint);
+      }
+      @media (max-width: 900px) {
+        body {
+          height: auto;
+          min-height: 100vh;
+        }
+        main {
+          grid-template-columns: 1fr;
+        }
+        section {
+          min-height: 260px;
+        }
+      }
+      .icon {
+        flex: none;
+      }
+      .bar button {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .row.drop {
+        outline: 2px dashed var(--tang);
+        outline-offset: -2px;
+        background: var(--pale);
+      }
+      .row.dragging {
+        opacity: 0.45;
+      }
+      #menu {
+        position: fixed;
+        z-index: 20;
+        min-width: 170px;
+        background: #fff;
+        border: 2px solid var(--ink);
+        border-radius: 12px;
+        padding: 6px;
+        box-shadow: 0 8px 24px #1b1f4b44;
+      }
+      #menu[hidden] {
+        display: none;
+      }
+      #menu button {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        background: transparent;
+        text-align: left;
+        padding: 7px 10px;
+        border-radius: 8px;
+        font-weight: 600;
+      }
+      #menu button:hover,
+      #menu button:focus-visible {
+        background: var(--sun);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .row span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 16px;
+        padding: 6px 16px;
+        font-size: 0.9rem;
+        background: #fff;
+        border-top: 2px solid #1b1f4b14;
+        min-height: 32px;
+      }
+      #status {
+        flex: 1;
+        min-width: 200px;
+        padding: 0;
+        border: 0;
+        background: none;
+        min-height: 0;
+      }
+      #license {
+        margin-left: auto;
+      }
+      #license a {
+        color: var(--ink);
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      header h1 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        letter-spacing: 0.06em;
+      }
+      header h1 .icon {
+        width: 26px;
+        height: 26px;
+        color: #fff;
+      }
+      header h1 .web {
+        color: #22c55e;
+      }
+      #etitle {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .row span {
+        flex: 1;
+        min-width: 0;
+      }
+      .row .more {
+        flex: none;
+        display: inline-flex;
+        margin-left: auto;
+        padding: 3px 6px;
+        border-radius: 8px;
+        background: transparent;
+        color: inherit;
+        font-weight: 400;
+      }
+      .row .more:hover,
+      .row .more:focus-visible {
+        background: #1b1f4b1a;
+      }
+      main.fmin {
+        grid-template-columns: 52px 1fr 1fr;
+      }
+      #files.min #tree,
+      #files.min .bar,
+      #files.min .phead > .icon,
+      #files.min .phead > span {
+        display: none;
+      }
+      #files.min .phead {
+        justify-content: center;
+      }
+      body.pmax {
+        height: 100vh;
+      }
+      body.pmax header,
+      body.pmax footer,
+      body.pmax #files,
+      body.pmax #edit {
+        display: none;
+      }
+      body.pmax main {
+        grid-template-columns: 1fr;
+      }
+      body.pmax section {
+        min-height: 0;
+      }
+      @media (max-width: 900px) {
+        main.fmin {
+          grid-template-columns: 1fr;
+        }
+        #files.min {
+          min-height: 0;
+        }
+      }
+      @media (pointer: coarse) {
+        .row {
+          padding-top: 9px;
+          padding-bottom: 9px;
+        }
+        .row .more {
+          padding: 7px 10px;
+        }
+        #menu button {
+          padding: 12px 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>
+        <span><span class="web">WEB</span>STUDIO</span><i data-icon="globe"></i>
+      </h1>
+      <button id="openFolder">Open folder</button>
+      <button id="tempWs">Temporary workspace</button>
+      <div id="mode"></div>
+    </header>
+    <main>
+      <section id="files" aria-label="Files">
+        <div class="title phead">
+          <i data-icon="folder-tree"></i><span id="etitle">Explorer</span>
+          <button
+            id="toggleFiles"
+            class="ghost"
+            title="Minimize explorer"
+            aria-label="Minimize explorer"
+            aria-expanded="true"
+          >
+            <i data-icon="panel-left-close"></i>
+          </button>
+        </div>
+        <div id="tree" role="tree"></div>
+        <div class="bar">
+          <button
+            id="imp"
+            class="ghost"
+            title="Import files or a .zip from your computer into the selected folder"
+          >
+            <i data-icon="upload"></i>Import
+          </button>
+          <button id="exp" class="ghost" title="Download the whole workspace as a .zip file">
+            <i data-icon="download"></i>Export
+          </button>
+          <input id="impInput" type="file" multiple hidden />
+        </div>
+      </section>
+      <section id="edit" aria-label="Editor">
+        <div class="title phead">
+          <i data-icon="code-xml"></i><span id="fname">Code</span>
+          <button
+            id="format"
+            class="ghost"
+            disabled
+            title="Clean up code (Prettier) - Ctrl+Shift+F"
+            aria-label="Clean up code with Prettier"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M11 2v2" />
+              <path d="M12 3h-2" />
+              <path d="M13.5 10.5 22 2" />
+              <path
+                d="M14.734 13.841a2 2 0 0 0-.314-2.42L12.58 9.58a2 2 0 0 0-2.421-.314l-7.657 4.461A1 1 0 0 0 2.3 15.3l6.403 6.403a1 1 0 0 0 1.571-.204z"
+              />
+              <path d="M20 15v4" />
+              <path d="M22 17h-4" />
+              <path d="M4 4v4" />
+              <path d="m5 18 2-2" />
+              <path d="M6 6H2" />
+              <path d="m7.699 10.7 5.602 5.601" />
+            </svg>
+          </button>
+        </div>
+        <textarea
+          id="code"
+          spellcheck="false"
+          disabled
+          placeholder="Pick a file on the left to start."
+        ></textarea>
+      </section>
+      <section id="view" aria-label="Preview">
+        <div class="title phead">
+          <i data-icon="eye"></i><span id="ptitle">Preview</span>
+          <button id="back" class="ghost" disabled title="Back" aria-label="Back">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m12 19-7-7 7-7" />
+              <path d="M19 12H5" />
+            </svg>
+          </button>
+          <button id="maxView" class="ghost" title="Maximize preview" aria-label="Maximize preview">
+            <i data-icon="maximize-2"></i>
+          </button>
+        </div>
+        <iframe
+          id="frame"
+          title="Live preview"
+          sandbox="allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox"
+        ></iframe>
+      </section>
+    </main>
+    <footer>
+      <div id="status" role="status"></div>
+      <div id="license">
+        © Nicolas Beney. Licensed under
+        <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener"
+          >CC BY-NC-SA 4.0 ↗</a
+        >
+      </div>
+    </footer>
+    <div id="menu" role="menu" hidden></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script>
-const $ = s => document.querySelector(s);
-const TEXT = /\.(html?|css|js|json|txt|md|svg|xml)$/i, IMG = /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i, PAGE = /\.html?$/i;
-const MIME = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',svg:'image/svg+xml',bmp:'image/bmp',ico:'image/x-icon'};
-let root, rootName, expanded = new Set(['']), sel = null, cur = null, page = null, nodes = new Map(), timer = null, token = 0;
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const TEXT = /\.(html?|css|js|json|txt|md|svg|xml)$/i,
+        IMG = /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i,
+        AUD = /\.(wav|mp3|ogg|oga|m4a|aac|flac|weba|opus)$/i,
+        VID = /\.(mp4|m4v|mpe?g|mpe|webm|ogv|mov|avi|mkv|wmv|flv|3gp)$/i,
+        PAGE = /\.html?$/i;
+      const MIME = {
+        png: "image/png",
+        jpg: "image/jpeg",
+        jpeg: "image/jpeg",
+        gif: "image/gif",
+        webp: "image/webp",
+        svg: "image/svg+xml",
+        bmp: "image/bmp",
+        ico: "image/x-icon",
+        wav: "audio/wav",
+        mp3: "audio/mpeg",
+        mp4: "video/mp4",
+        m4v: "video/mp4",
+        mpg: "video/mpeg",
+        mpeg: "video/mpeg",
+        mpe: "video/mpeg",
+        webm: "video/webm",
+        ogv: "video/ogg",
+        mov: "video/quicktime",
+        avi: "video/x-msvideo",
+        mkv: "video/x-matroska",
+        ogg: "audio/ogg",
+        oga: "audio/ogg",
+        opus: "audio/ogg",
+        m4a: "audio/mp4",
+        aac: "audio/aac",
+        flac: "audio/flac",
+        weba: "audio/webm",
+      };
+      let root,
+        rootName,
+        expanded = new Set([""]),
+        sel = null,
+        cur = null,
+        hist = [],
+        nodes = new Map(),
+        timer = null,
+        token = 0;
 
-/* ---------- Temporary in-memory folder (same API as real folder handles) ---------- */
-const notFound = () => new DOMException('Not found', 'NotFoundError');
-class MemFile {
-  constructor(n){ this.kind = 'file'; this.name = n; this.blob = new Blob([]); }
-  async getFile(){ return new File([this.blob], this.name); }
-  async createWritable(){ const s = this; let b = new Blob([]); return { async write(d){ b = d instanceof Blob ? d : new Blob([d]); }, async close(){ s.blob = b; } }; }
-}
-class MemDir {
-  constructor(n){ this.kind = 'directory'; this.name = n; this.m = new Map(); }
-  async getFileHandle(n, o = {}){ let e = this.m.get(n); if (!e){ if (!o.create) throw notFound(); e = new MemFile(n); this.m.set(n, e); } if (e.kind !== 'file') throw new DOMException('Mismatch', 'TypeMismatchError'); return e; }
-  async getDirectoryHandle(n, o = {}){ let e = this.m.get(n); if (!e){ if (!o.create) throw notFound(); e = new MemDir(n); this.m.set(n, e); } if (e.kind !== 'directory') throw new DOMException('Mismatch', 'TypeMismatchError'); return e; }
-  async removeEntry(n){ if (!this.m.delete(n)) throw notFound(); }
-  async *entries(){ for (const x of this.m) yield x; }
-}
+      /* ---------- Temporary in-memory folder (same API as real folder handles) ---------- */
+      const notFound = () => new DOMException("Not found", "NotFoundError");
+      class MemFile {
+        constructor(n) {
+          this.kind = "file";
+          this.name = n;
+          this.blob = new Blob([]);
+        }
+        async getFile() {
+          return new File([this.blob], this.name);
+        }
+        async createWritable() {
+          const s = this;
+          let b = new Blob([]);
+          return {
+            async write(d) {
+              b = d instanceof Blob ? d : new Blob([d]);
+            },
+            async close() {
+              s.blob = b;
+            },
+          };
+        }
+      }
+      class MemDir {
+        constructor(n) {
+          this.kind = "directory";
+          this.name = n;
+          this.m = new Map();
+        }
+        async getFileHandle(n, o = {}) {
+          let e = this.m.get(n);
+          if (!e) {
+            if (!o.create) throw notFound();
+            e = new MemFile(n);
+            this.m.set(n, e);
+          }
+          if (e.kind !== "file") throw new DOMException("Mismatch", "TypeMismatchError");
+          return e;
+        }
+        async getDirectoryHandle(n, o = {}) {
+          let e = this.m.get(n);
+          if (!e) {
+            if (!o.create) throw notFound();
+            e = new MemDir(n);
+            this.m.set(n, e);
+          }
+          if (e.kind !== "directory") throw new DOMException("Mismatch", "TypeMismatchError");
+          return e;
+        }
+        async removeEntry(n) {
+          if (!this.m.delete(n)) throw notFound();
+        }
+        async *entries() {
+          for (const x of this.m) yield x;
+        }
+      }
 
-/* ---------- Helpers ---------- */
-function say(msg, good){ const s = $('#status'); s.textContent = msg; s.className = good ? 'ok' : ''; }
-const validName = n => n && n !== '.' && n !== '..' && !/[\/\\:*?"<>|]/.test(n);
-const dirname = p => p.split('/').slice(0, -1).join('/');
-async function exists(dir, n){
-  try { await dir.getFileHandle(n); return true; } catch {}
-  try { await dir.getDirectoryHandle(n); return true; } catch {}
-  return false;
-}
-function dataUrl(f, name){
-  return new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result);
-    fr.readAsDataURL(new Blob([f], { type: MIME[name.split('.').pop().toLowerCase()] || f.type })); });
-}
-async function put(dir, parts, blob){
-  let d = dir;
-  for (const s of parts.slice(0, -1)) d = await d.getDirectoryHandle(s, { create: true });
-  const w = await (await d.getFileHandle(parts.at(-1), { create: true })).createWritable();
-  await w.write(blob); await w.close();
-}
-async function copyEntry(h, dst, name){
-  if (h.kind === 'file') await put(dst, [name], await h.getFile());
-  else { const d = await dst.getDirectoryHandle(name, { create: true }); for await (const [n, c] of h.entries()) await copyEntry(c, d, n); }
-}
+      /* ---------- Helpers ---------- */
+      function say(msg, good) {
+        const s = $("#status");
+        s.textContent = msg;
+        s.className = good ? "ok" : "";
+      }
+      const validName = (n) => n && n !== "." && n !== ".." && !/[\/\\:*?"<>|]/.test(n);
+      const dirname = (p) => p.split("/").slice(0, -1).join("/");
+      async function exists(dir, n) {
+        try {
+          await dir.getFileHandle(n);
+          return true;
+        } catch {}
+        try {
+          await dir.getDirectoryHandle(n);
+          return true;
+        } catch {}
+        return false;
+      }
+      function dataUrl(f, name) {
+        return new Promise((r) => {
+          const fr = new FileReader();
+          fr.onload = () => r(fr.result);
+          fr.readAsDataURL(
+            new Blob([f], { type: MIME[name.split(".").pop().toLowerCase()] || f.type }),
+          );
+        });
+      }
+      async function put(dir, parts, blob) {
+        let d = dir;
+        for (const s of parts.slice(0, -1)) d = await d.getDirectoryHandle(s, { create: true });
+        const w = await (await d.getFileHandle(parts.at(-1), { create: true })).createWritable();
+        await w.write(blob);
+        await w.close();
+      }
+      async function copyEntry(h, dst, name) {
+        if (h.kind === "file") await put(dst, [name], await h.getFile());
+        else {
+          const d = await dst.getDirectoryHandle(name, { create: true });
+          for await (const [n, c] of h.entries()) await copyEntry(c, d, n);
+        }
+      }
 
-/* ---------- Workspace ---------- */
-async function setRoot(h, name, label){
-  await flush();
-  root = h; rootName = name; expanded = new Set(['']); sel = null; cur = null; page = null;
-  $('#mode').textContent = label;
-  $('#code').value = ''; $('#code').disabled = true; $('#fname').textContent = 'No file open';
-  $('#frame').srcdoc = '';
-  await refreshTree();
-  const n = nodes.get('index.html'); if (n) await openFile(n);
-}
-async function tempWorkspace(){
-  const d = new MemDir('Temporary workspace');
-  await put(d, ['star.svg'], new Blob(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><polygon points="50,5 61,38 96,38 68,58 79,92 50,71 21,92 32,58 4,38 39,38" fill="#FFD23F" stroke="#1B1F4B" stroke-width="4"/></svg>']));
-  await put(d, ['style.css'], new Blob([`body {
+      /* ---------- Workspace ---------- */
+      async function setRoot(h, name, label) {
+        await flush();
+        root = h;
+        rootName = name;
+        expanded = new Set([""]);
+        sel = null;
+        cur = null;
+        hist = [];
+        $("#mode").textContent = label;
+        clearEditor();
+        renderView();
+        await refreshTree();
+        const n = nodes.get("index.html");
+        if (n) await openFile(n);
+      }
+      async function tempWorkspace() {
+        const d = new MemDir("Temporary workspace");
+        await put(
+          d,
+          ["images", "star.svg"],
+          new Blob([
+            `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <polygon
+    points="50,5 61,38 96,38 68,58 79,92 50,71 21,92 32,58 4,38 39,38"
+    fill="#FFD23F"
+    stroke="#1B1F4B"
+    stroke-width="4"
+  />
+</svg>
+`,
+          ]),
+        );
+        await put(
+          d,
+          ["style.css"],
+          new Blob([
+            `body {
   font-family: sans-serif;
   text-align: center;
   background: #e8f1ff;
 }
+
 h1 {
   color: deeppink;
 }
-`]));
-  await put(d, ['script.js'], new Blob([`// Click the button to change the heading.
-var heading = document.querySelector('h1');
-var button = document.querySelector('button');
+`,
+          ]),
+        );
+        await put(
+          d,
+          ["script.js"],
+          new Blob([
+            `// Click the button to change the heading.
+let heading = document.querySelector("h1");
+let button = document.querySelector("button");
 
-button.addEventListener('click', function () {
-  heading.textContent = 'You clicked the button!';
+button.addEventListener("click", function () {
+  if (heading.textContent === "FOO!") {
+    heading.textContent = "BAR!";
+  } else {
+    heading.textContent = "FOO!";
+  }
 });
-`]));
-  await put(d, ['index.html'], new Blob([`<!doctype html>
+`,
+          ]),
+        );
+        await put(
+          d,
+          ["index.html"],
+          new Blob([
+            `<!doctype html>
 <html>
-<head>
-  <meta charset="utf-8">
-  <title>My first page</title>
-  <link rel="stylesheet" href="style.css">
-</head>
-<body>
-  <h1>Hello, world!</h1>
-  <img src="star.svg" width="120" alt="A star">
-  <p>Change this text and watch the preview.</p>
-  <button>Click me</button>
-  <script src="script.js"><\/script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My first page</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <h1>Hello, world!</h1>
+    <img src="images/star.svg" width="120" alt="A star" />
+    <p>Change this text and watch the preview.</p>
+    <button>Click me</button>
+    <script src="script.js"><\/script>
+  </body>
 </html>
-`]));
-  await setRoot(d, d.name, 'Temporary workspace: lives only in this tab. Use Export .zip to keep your work.');
-}
-async function openFolder(){
-  try {
-    const h = await showDirectoryPicker({ mode: 'readwrite' });
-    await setRoot(h, h.name, 'Folder on your computer: ' + h.name);
-    say('Folder opened. Changes are saved straight into it.', true);
-  } catch (e) { if (e.name !== 'AbortError') say('Could not open that folder: ' + e.message); }
-}
-
-/* ---------- File tree ---------- */
-async function refreshTree(){
-  nodes.clear();
-  const tree = $('#tree'); tree.textContent = '';
-  nodes.set('', { handle: root, kind: 'directory', name: rootName, path: '' });
-  addRow(nodes.get(''), 0);
-  await walk(root, '', 1);
-  if (sel && !nodes.has(sel.path)) sel = null;
-  if (!tree.children.length) tree.innerHTML = '<div class="empty">Empty folder</div>';
-  for (const r of tree.children) r.classList.toggle('sel', !!sel && r.dataset.path === sel.path);
-}
-function addRow(n, depth){
-  const d = document.createElement('div');
-  d.className = 'row'; d.tabIndex = 0; d.dataset.path = n.path; d.style.paddingLeft = (8 + depth * 16) + 'px';
-  const icon = n.kind === 'directory' ? (expanded.has(n.path) ? '📂' : '📁') : (IMG.test(n.name) && !TEXT.test(n.name) ? '🖼️' : '📄');
-  d.textContent = icon + ' ' + n.name;
-  d.onclick = () => pick(n.path);
-  d.onkeydown = e => { if (e.key === 'Enter') pick(n.path); };
-  $('#tree').appendChild(d);
-}
-async function walk(dir, path, depth){
-  const list = [];
-  for await (const [, h] of dir.entries()) list.push(h);
-  list.sort((a, b) => a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'directory' ? -1 : 1);
-  for (const h of list){
-    const p = path ? path + '/' + h.name : h.name;
-    const n = { handle: h, parent: dir, kind: h.kind, name: h.name, path: p };
-    nodes.set(p, n); addRow(n, depth);
-    if (h.kind === 'directory' && expanded.has(p)) await walk(h, p, depth + 1);
-  }
-}
-async function pick(p){
-  const n = nodes.get(p); if (!n) return;
-  sel = n;
-  if (n.kind === 'directory'){ if (p) expanded.has(p) ? expanded.delete(p) : expanded.add(p); await refreshTree(); }
-  else { await refreshTree(); await openFile(n); }
-}
-
-/* ---------- Open / edit / save ---------- */
-async function openFile(n){
-  await flush();
-  const f = await n.handle.getFile();
-  if (TEXT.test(n.name)){
-    cur = n; $('#code').value = await f.text(); $('#code').disabled = false; $('#fname').textContent = n.path;
-    if (PAGE.test(n.name)) page = n;
-    refreshPreview();
-  } else if (IMG.test(n.name)){
-    cur = null; $('#code').value = ''; $('#code').disabled = true; $('#fname').textContent = n.path + ' (picture)';
-    $('#frame').srcdoc = `<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#eee"><img style="max-width:100%" src="${await dataUrl(f, n.name)}">`;
-  } else say("This kind of file can't be opened here.");
-}
-async function save(){
-  if (!cur) return;
-  try {
-    const w = await cur.handle.createWritable(); await w.write($('#code').value); await w.close();
-    say('Saved ' + cur.name + ' at ' + new Date().toLocaleTimeString(), true);
-  } catch (e) { say('Could not save: ' + e.message); }
-}
-async function flush(){ if (timer){ clearTimeout(timer); timer = null; await save(); } }
-$('#code').addEventListener('input', () => {
-  clearTimeout(timer);
-  timer = setTimeout(async () => { timer = null; await save(); refreshPreview(); }, 500);
-});
-$('#code').addEventListener('keydown', e => {
-  if (e.key === 'Tab'){ e.preventDefault(); document.execCommand('insertText', false, '  '); }
-});
-addEventListener('keydown', async e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){ e.preventDefault(); await flush(); await save(); refreshPreview(); }
-});
-
-/* ---------- Preview (inlines local images, CSS and JS from the folder) ---------- */
-async function fetchRel(baseParts, rel){
-  rel = decodeURIComponent(rel.split(/[?#]/)[0]);
-  const parts = [...baseParts];
-  for (const s of rel.split('/')){ if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); }
-  let d = root;
-  for (const s of parts.slice(0, -1)) d = await d.getDirectoryHandle(s);
-  return (await d.getFileHandle(parts.at(-1))).getFile();
-}
-async function refreshPreview(){
-  if (!page) return;
-  const my = ++token;
-  const html = cur && cur.path === page.path ? $('#code').value : await (await page.handle.getFile()).text();
-  const base = dirname(page.path).split('/').filter(Boolean);
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  const remote = /^(https?:|data:|blob:|\/\/|#|mailto:)/i;
-  const each = async (sel, attr, fn) => {
-    for (const el of doc.querySelectorAll(sel)){
-      const v = el.getAttribute(attr); if (!v || remote.test(v)) continue;
-      try { await fn(el, await fetchRel(base, v), v); } catch {}
-    }
-  };
-  await each('img[src],source[src],audio[src],video[src]', 'src', async (el, f, v) => el.setAttribute('src', await dataUrl(f, v)));
-  await each('link[rel~=stylesheet][href]', 'href', async (el, f) => { const s = doc.createElement('style'); s.textContent = await f.text(); el.replaceWith(s); });
-  await each('script[src]', 'src', async (el, f) => { const s = doc.createElement('script'); s.textContent = await f.text(); el.replaceWith(s); });
-  if (my === token) $('#frame').srcdoc = '<!doctype html>' + doc.documentElement.outerHTML;
-}
-
-/* ---------- Create / rename / delete ---------- */
-function targetDir(){
-  if (!sel) return { h: root, path: '' };
-  if (sel.kind === 'directory') return { h: sel.handle, path: sel.path };
-  return { h: sel.parent, path: dirname(sel.path) };
-}
-async function create(kind){
-  const t = targetDir();
-  const name = prompt(kind === 'file' ? 'Name of the new file (for example page.html)' : 'Name of the new folder');
-  if (!name) return;
-  if (!validName(name)) return say('Names can\'t contain / \\ : * ? " < > |');
-  if (await exists(t.h, name)) return say('"' + name + '" already exists here.');
-  await flush();
-  if (kind === 'file') await t.h.getFileHandle(name, { create: true }); else await t.h.getDirectoryHandle(name, { create: true });
-  if (t.path) expanded.add(t.path);
-  await refreshTree();
-  const p = t.path ? t.path + '/' + name : name;
-  sel = nodes.get(p); await refreshTree();
-  if (kind === 'file') await openFile(sel);
-  say('Created ' + name, true);
-}
-function closeIfInside(p){
-  const inside = x => x && (x.path === p || x.path.startsWith(p + '/'));
-  if (inside(cur)){ cur = null; $('#code').value = ''; $('#code').disabled = true; $('#fname').textContent = 'No file open'; }
-  if (inside(page)){ page = null; $('#frame').srcdoc = ''; }
-}
-async function rename(){
-  if (!sel || !sel.path) return say('Pick a file or folder first.');
-  const name = prompt('New name', sel.name);
-  if (!name || name === sel.name) return;
-  if (!validName(name)) return say('Names can\'t contain / \\ : * ? " < > |');
-  if (await exists(sel.parent, name)) return say('"' + name + '" already exists here.');
-  await flush();
-  const old = sel.path, np = dirname(old) ? dirname(old) + '/' + name : name;
-  await copyEntry(sel.handle, sel.parent, name);
-  await sel.parent.removeEntry(sel.name, { recursive: true });
-  closeIfInside(old);
-  if (expanded.delete(old)) expanded.add(np);
-  await refreshTree();
-  sel = nodes.get(np) || null; await refreshTree();
-  if (sel && sel.kind === 'file') await openFile(sel);
-  say('Renamed to ' + name, true);
-}
-async function remove(){
-  if (!sel || !sel.path) return say('Pick a file or folder first.');
-  if (!confirm('Delete "' + sel.name + '"? This can\'t be undone.')) return;
-  await flush();
-  const p = sel.path;
-  await sel.parent.removeEntry(sel.name, { recursive: true });
-  closeIfInside(p); sel = null;
-  await refreshTree(); say('Deleted.', true);
-}
-
-/* ---------- Import / export ---------- */
-async function addDir(dir, z){
-  for await (const [n, h] of dir.entries()){
-    if (h.kind === 'file') z.file(n, await h.getFile()); else await addDir(h, z.folder(n));
-  }
-}
-async function exportZip(){
-  if (!window.JSZip) return say('The zip library did not load. Check your internet connection.');
-  await flush();
-  const z = new JSZip(); await addDir(root, z);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(await z.generateAsync({ type: 'blob' }));
-  a.download = (rootName || 'project') + '.zip'; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  say('Exported ' + a.download, true);
-}
-$('#impInput').onchange = async e => {
-  const files = [...e.target.files]; e.target.value = '';
-  if (!files.length) return;
-  const t = targetDir(); let n = 0;
-  try {
-    await flush();
-    for (const f of files){
-      if (/\.zip$/i.test(f.name)){
-        if (!window.JSZip) return say('The zip library did not load. Check your internet connection.');
-        const z = await JSZip.loadAsync(f);
-        for (const en of Object.values(z.files)){
-          if (en.dir) continue;
-          const parts = en.name.split('/').filter(Boolean);
-          if (!parts.length || parts.some(s => s === '..')) continue;
-          await put(t.h, parts, await en.async('blob')); n++;
+`,
+          ]),
+        );
+        await setRoot(
+          d,
+          d.name,
+          "Temporary workspace: lives only in this tab. Use Export to keep your work.",
+        );
+      }
+      async function openFolder() {
+        try {
+          const h = await showDirectoryPicker({ mode: "readwrite" });
+          await setRoot(h, h.name, "Folder on your computer: " + h.name);
+          say("Folder opened. Changes are saved straight into it.", true);
+        } catch (e) {
+          if (e.name !== "AbortError") say("Could not open that folder: " + e.message);
         }
-      } else { await put(t.h, [f.name], f); n++; }
-    }
-    if (t.path) expanded.add(t.path);
-    await refreshTree();
-    if (cur && nodes.get(cur.path)) await openFile(nodes.get(cur.path));
-    say('Imported ' + n + ' file(s) into ' + (t.path || rootName), true);
-  } catch (err) { say('Import failed: ' + err.message); }
-};
+      }
 
-/* ---------- Wire up ---------- */
-$('#openFolder').onclick = openFolder;
-$('#tempWs').onclick = tempWorkspace;
-$('#newFile').onclick = () => create('file');
-$('#newFolder').onclick = () => create('folder');
-$('#rename').onclick = rename;
-$('#del').onclick = remove;
-$('#imp').onclick = () => $('#impInput').click();
-$('#exp').onclick = exportZip;
-if (!('showDirectoryPicker' in window)){
-  $('#openFolder').disabled = true;
-  $('#openFolder').title = 'Your browser can\'t open folders. Try Chrome or Edge on a computer or Chromebook.';
-}
-tempWorkspace().then(() => say(window.showDirectoryPicker
-  ? 'Ready. Click "Open folder" to work in a real folder, or play in the temporary workspace.'
-  : 'Ready. This browser can\'t open real folders, so use Import and Export .zip to keep your work.'));
-</script>
-</body>
+      /* ---------- File tree ---------- */
+      async function refreshTree() {
+        nodes.clear();
+        const tree = $("#tree");
+        tree.textContent = "";
+        nodes.set("", { handle: root, kind: "directory", name: rootName, path: "" });
+        addRow(nodes.get(""), 0);
+        await walk(root, "", 1);
+        if (sel && !nodes.has(sel.path)) sel = null;
+        if (!tree.children.length) tree.innerHTML = '<div class="empty">Empty folder</div>';
+        for (const r of tree.children)
+          r.classList.toggle("sel", !!sel && r.dataset.path === sel.path);
+      }
+      /* ---------- Drag & drop: move files and folders between folders ---------- */
+      let dragPath = null;
+      const canDrop = (target) =>
+        dragPath !== null &&
+        target !== dirname(dragPath) &&
+        target !== dragPath &&
+        !target.startsWith(dragPath + "/");
+      function dragSetup(d, n) {
+        if (n.path) {
+          d.draggable = true;
+          d.ondragstart = (e) => {
+            dragPath = n.path;
+            e.dataTransfer.setData("text/plain", n.path);
+            e.dataTransfer.effectAllowed = "move";
+            setTimeout(() => d.classList.add("dragging"), 0);
+          };
+          d.ondragend = () => {
+            dragPath = null;
+            d.classList.remove("dragging");
+            document.querySelectorAll(".row.drop").forEach((r) => r.classList.remove("drop"));
+          };
+        }
+        if (n.kind === "directory") {
+          d.ondragover = (e) => {
+            if (!canDrop(n.path)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            d.classList.add("drop");
+          };
+          d.ondragleave = () => d.classList.remove("drop");
+          d.ondrop = (e) => {
+            e.preventDefault();
+            d.classList.remove("drop");
+            if (canDrop(n.path)) moveTo(n.path);
+          };
+        }
+      }
+      async function moveTo(targetPath) {
+        const src = nodes.get(dragPath),
+          dst = nodes.get(targetPath);
+        dragPath = null;
+        if (!src || !dst) return;
+        if (await exists(dst.handle, src.name))
+          return say('"' + src.name + '" already exists in ' + (targetPath || rootName) + ".");
+        await flush();
+        const old = src.path,
+          np = targetPath ? targetPath + "/" + src.name : src.name;
+        try {
+          await copyEntry(src.handle, dst.handle, src.name);
+          await src.parent.removeEntry(src.name, { recursive: true });
+        } catch (e) {
+          return say("Could not move: " + e.message);
+        }
+        const inside = (x) => x === old || x.startsWith(old + "/");
+        const remap = (x) => (inside(x) ? np + x.slice(old.length) : x);
+        if (cur && inside(cur.path)) {
+          cur = await byPath(remap(cur.path).split("/"));
+          $("#fname").textContent = "Code - " + cur.path;
+        }
+        hist = hist.map((v) => (v.path && inside(v.path) ? { ...v, path: remap(v.path) } : v));
+        expanded = new Set([...expanded].map(remap));
+        if (targetPath) expanded.add(targetPath);
+        await refreshTree();
+        sel = nodes.get(np) || null;
+        await refreshTree();
+        renderView();
+        say("Moved " + src.name + " to " + (targetPath || rootName), true);
+      }
+
+      function fileIcon(name) {
+        if (PAGE.test(name)) return "code-xml";
+        if (/\.css$/i.test(name)) return "palette";
+        if (/\.js$/i.test(name)) return "rocket";
+        if (IMG.test(name)) return "image";
+        if (AUD.test(name)) return "audio-lines";
+        if (VID.test(name)) return "video";
+        return "file";
+      }
+
+      function addRow(n, depth) {
+        const d = document.createElement("div");
+        d.className = "row";
+        d.tabIndex = 0;
+        d.dataset.path = n.path;
+        d.style.paddingLeft = 8 + depth * 16 + "px";
+        const icon =
+          n.kind === "directory"
+            ? expanded.has(n.path)
+              ? "folder-open"
+              : "folder"
+            : fileIcon(n.name);
+        d.innerHTML = iconSvg(icon);
+        const label = document.createElement("span");
+        label.textContent = n.name;
+        d.appendChild(label);
+        const more = document.createElement("button");
+        more.className = "more";
+        more.title = "More actions";
+        more.setAttribute("aria-label", "More actions for " + n.name);
+        more.innerHTML = iconSvg("ellipsis");
+        more.onclick = (e) => {
+          const r = more.getBoundingClientRect();
+          showMenu(e, n, { x: r.right, y: r.bottom });
+        };
+        d.appendChild(more);
+        d.onclick = () => pick(n.path);
+        d.onkeydown = (e) => {
+          if (e.key === "Enter" && e.target === d) pick(n.path);
+        };
+        d.oncontextmenu = (e) => showMenu(e, n);
+        dragSetup(d, n);
+        $("#tree").appendChild(d);
+      }
+      async function walk(dir, path, depth) {
+        const list = [];
+        for await (const [, h] of dir.entries()) list.push(h);
+        list.sort((a, b) =>
+          a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "directory" ? -1 : 1,
+        );
+        for (const h of list) {
+          const p = path ? path + "/" + h.name : h.name;
+          const n = { handle: h, parent: dir, kind: h.kind, name: h.name, path: p };
+          nodes.set(p, n);
+          addRow(n, depth);
+          if (h.kind === "directory" && expanded.has(p)) await walk(h, p, depth + 1);
+        }
+      }
+      async function pick(p) {
+        const n = nodes.get(p);
+        if (!n) return;
+        sel = n;
+        if (n.kind === "directory") {
+          if (p) expanded.has(p) ? expanded.delete(p) : expanded.add(p);
+          await refreshTree();
+        } else {
+          await refreshTree();
+          await openFile(n);
+        }
+      }
+
+      /* ---------- Open / edit / save ---------- */
+      const view = () => hist.at(-1);
+      const esc = (t) =>
+        String(t).replace(
+          /[&<>"]/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+        );
+      function clearEditor(msg) {
+        cur = null;
+        $("#code").value = "";
+        $("#code").disabled = true;
+        $("#code").placeholder = msg || "Pick a file on the left to start.";
+        $("#fname").textContent = "Code";
+        syncFormat();
+      }
+      // Only called when a kid clicks a file in the explorer (or creates a new file).
+      async function openFile(n) {
+        await flush();
+        if (TEXT.test(n.name)) {
+          cur = n;
+          $("#code").value = await (await n.handle.getFile()).text();
+          $("#code").disabled = false;
+          $("#code").placeholder = "";
+          $("#fname").textContent = "Code - " + n.path;
+          if (PAGE.test(n.name)) hist = [{ type: "page", path: n.path }];
+          else if (IMG.test(n.name)) hist = [{ type: "image", path: n.path }]; // svg: editor + preview
+        } else if (IMG.test(n.name)) {
+          clearEditor("Not available: this is a picture, so there is no text to edit.");
+          $("#fname").textContent = "Code - " + n.path;
+          hist = [{ type: "image", path: n.path }];
+        } else return say("This kind of file can't be opened here.");
+        syncFormat();
+        renderView();
+      }
+      async function save() {
+        if (!cur) return;
+        try {
+          const w = await cur.handle.createWritable();
+          await w.write($("#code").value);
+          await w.close();
+          say("Saved " + cur.name + " at " + new Date().toLocaleTimeString(), true);
+        } catch (e) {
+          say("Could not save: " + e.message);
+        }
+      }
+      async function flush() {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+          await save();
+        }
+      }
+      const liveView = () => {
+        const v = view();
+        return v && (v.type === "page" || (v.type === "image" && cur && cur.path === v.path));
+      };
+      $("#code").addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          timer = null;
+          await save();
+          if (liveView()) renderView();
+        }, 500);
+      });
+      $("#code").addEventListener("keydown", (e) => {
+        if (e.key === "Tab") {
+          e.preventDefault();
+          document.execCommand("insertText", false, "  ");
+        }
+      });
+      addEventListener("keydown", async (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          await flush();
+          await save();
+          if (liveView()) renderView();
+        }
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+          e.preventDefault();
+          cleanUp();
+        }
+      });
+
+      /* ---------- Clean up code with Prettier (loaded on first use) ---------- */
+      const PRETTIER = "https://cdn.jsdelivr.net/npm/prettier@3.3.3/";
+      const parserFor = (name) =>
+        ({
+          html: "html",
+          htm: "html",
+          svg: "html",
+          css: "css",
+          js: "babel",
+          json: "json",
+          md: "markdown",
+        })[name.split(".").pop().toLowerCase()];
+      const syncFormat = () => {
+        $("#format").disabled = !cur || !parserFor(cur.name);
+      };
+      let prettierReady;
+      const loadScript = (src) =>
+        new Promise((ok, no) => {
+          const el = document.createElement("script");
+          el.src = src;
+          el.onload = ok;
+          el.onerror = () => no(new Error("Could not load " + src));
+          document.head.appendChild(el);
+        });
+      function loadPrettier() {
+        return (prettierReady ||= (async () => {
+          await loadScript(PRETTIER + "standalone.js");
+          await Promise.all(
+            ["html", "postcss", "babel", "estree", "markdown"].map((n) =>
+              loadScript(PRETTIER + "plugins/" + n + ".js"),
+            ),
+          );
+        })().catch((e) => {
+          prettierReady = null;
+          throw e;
+        }));
+      }
+      async function cleanUp() {
+        const parser = cur && parserFor(cur.name);
+        if (!parser) return;
+        const box = $("#code"),
+          before = box.value;
+        say("Cleaning up…");
+        try {
+          await loadPrettier();
+          const out = await prettier.format(before, {
+            parser,
+            plugins: Object.values(prettierPlugins),
+            tabWidth: 2,
+          });
+          if (box.value !== before)
+            return say("You kept typing, so the clean-up was skipped. Try again.");
+          if (out === before) return say("Already tidy!", true);
+          box.focus();
+          box.select();
+          if (!document.execCommand("insertText", false, out)) {
+            box.value = out;
+            box.dispatchEvent(new Event("input"));
+          } // insertText keeps Ctrl+Z working
+          say("Code cleaned up with Prettier.", true);
+        } catch (e) {
+          say("Prettier could not clean this up: " + String(e.message).split("\n")[0]);
+        }
+      }
+      $("#format").onclick = cleanUp;
+
+      /* ---------- Preview ---------- */
+      const ICON_EXT =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
+      const msgDoc = (body) =>
+        `<body style="margin:0;padding:24px;font:16px/1.5 sans-serif;color:#1B1F4B">${body}`;
+      async function byPath(parts) {
+        let d = root;
+        for (const s of parts.slice(0, -1)) d = await d.getDirectoryHandle(s);
+        const name = parts.at(-1);
+        return {
+          kind: "file",
+          name,
+          parent: d,
+          handle: await d.getFileHandle(name),
+          path: parts.join("/"),
+          parts,
+        };
+      }
+      async function locate(baseParts, rel) {
+        rel = decodeURIComponent(rel.split(/[?#]/)[0]);
+        const parts = [...baseParts];
+        for (const s of rel.split("/")) {
+          if (s === "..") parts.pop();
+          else if (s && s !== ".") parts.push(s);
+        }
+        return byPath(parts);
+      }
+      const fetchRel = async (b, r) => (await locate(b, r)).handle.getFile();
+
+      async function buildPage(path) {
+        const html =
+          cur && cur.path === path
+            ? $("#code").value
+            : await (await (await byPath(path.split("/"))).handle.getFile()).text();
+        const base = path.split("/").slice(0, -1);
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const remote = /^(https?:|data:|blob:|\/\/|#|mailto:)/i;
+        const each = async (q, attr, fn) => {
+          for (const el of doc.querySelectorAll(q)) {
+            const v = el.getAttribute(attr);
+            if (!v || remote.test(v)) continue;
+            try {
+              await fn(el, await fetchRel(base, v), v);
+            } catch {}
+          }
+        };
+        await each("img[src],source[src],audio[src],video[src]", "src", async (el, f, v) =>
+          el.setAttribute("src", await dataUrl(f, v)),
+        );
+        await each("link[rel~=stylesheet][href]", "href", async (el, f) => {
+          const s = doc.createElement("style");
+          s.textContent = await f.text();
+          el.replaceWith(s);
+        });
+        await each("script[src]", "src", async (el, f) => {
+          const s = doc.createElement("script");
+          s.textContent = await f.text();
+          el.replaceWith(s);
+        });
+        const nav = doc.createElement("script");
+        nav.textContent = `document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('a[href]');
+  if (!a) return;
+  var h = a.getAttribute('href');
+  if (h.charAt(0) === '#') return;
+  e.preventDefault();
+  parent.postMessage({ studioLink: h }, '*');
+});`;
+        (doc.body || doc.documentElement).appendChild(nav);
+        return {
+          html: "<!doctype html>" + doc.documentElement.outerHTML,
+          title: (doc.title || "").trim() || path.split("/").at(-1),
+        };
+      }
+      async function imageDoc(path) {
+        const f =
+          cur && cur.path === path && TEXT.test(path)
+            ? new Blob([$("#code").value])
+            : await (await byPath(path.split("/"))).handle.getFile();
+        return `<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#eee"><img style="max-width:100%" alt="" src="${await dataUrl(f, path)}">`;
+      }
+      async function renderView() {
+        const my = ++token,
+          v = view();
+        $("#back").disabled = hist.length < 2;
+        let out = "",
+          title = "Preview";
+        if (v) {
+          try {
+            if (v.type === "page") {
+              const r = await buildPage(v.path);
+              out = r.html;
+              title = "Preview - " + r.title;
+            } else if (v.type === "image") out = await imageDoc(v.path);
+            else if (v.type === "external")
+              out = msgDoc(
+                `<p>This link goes to another website:</p><p><code style="word-break:break-all">${esc(v.url)}</code></p><p><a href="${esc(v.url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;font-weight:700;color:#1B1F4B">Open it in a new tab ${ICON_EXT}</a></p>`,
+              );
+            else if (v.type === "unsupported")
+              out = msgDoc(
+                `<p><strong>Can't show this file</strong></p><p><code>${esc(v.path)}</code> is not a page or a picture.</p>`,
+              );
+            else
+              out = msgDoc(
+                `<p><strong>File not found</strong></p><p>The link points to <code>${esc(v.href)}</code>, but that file isn't in your folder.</p>`,
+              );
+          } catch {
+            out = msgDoc(
+              `<p><strong>File not found</strong></p><p><code>${esc(v.path || v.href || "")}</code> isn't in your folder.</p>`,
+            );
+            title = "Preview";
+          }
+        }
+        if (my === token) {
+          $("#frame").srcdoc = out;
+          $("#ptitle").textContent = title;
+        }
+      }
+      // Clicking a link inside the preview only changes the preview, never the editor.
+      addEventListener("message", async (e) => {
+        if (
+          e.source !== $("#frame").contentWindow ||
+          !e.data ||
+          typeof e.data.studioLink !== "string"
+        )
+          return;
+        const href = e.data.studioLink.trim(),
+          v = view();
+        if (/^(https?:|mailto:|\/\/)/i.test(href))
+          hist.push({ type: "external", url: href.startsWith("//") ? "https:" + href : href });
+        else {
+          try {
+            const n = await locate(
+              v && v.type === "page" ? v.path.split("/").slice(0, -1) : [],
+              href,
+            );
+            hist.push({
+              type: PAGE.test(n.name) ? "page" : IMG.test(n.name) ? "image" : "unsupported",
+              path: n.path,
+            });
+          } catch {
+            hist.push({ type: "missing", href });
+          }
+        }
+        renderView();
+      });
+      $("#back").onclick = () => {
+        if (hist.length > 1) {
+          hist.pop();
+          renderView();
+        }
+      };
+
+      /* ---------- Create / rename / delete ---------- */
+      function targetDir() {
+        if (!sel) return { h: root, path: "" };
+        if (sel.kind === "directory") return { h: sel.handle, path: sel.path };
+        return { h: sel.parent, path: dirname(sel.path) };
+      }
+      async function create(kind) {
+        const t = targetDir();
+        const name = prompt(
+          kind === "file"
+            ? "Name of the new file (for example page.html)"
+            : "Name of the new folder",
+        );
+        if (!name) return;
+        if (!validName(name)) return say("Names can't contain / \\ : * ? \" < > |");
+        if (await exists(t.h, name)) return say('"' + name + '" already exists here.');
+        await flush();
+        if (kind === "file") await t.h.getFileHandle(name, { create: true });
+        else await t.h.getDirectoryHandle(name, { create: true });
+        if (t.path) expanded.add(t.path);
+        await refreshTree();
+        const p = t.path ? t.path + "/" + name : name;
+        sel = nodes.get(p);
+        await refreshTree();
+        if (kind === "file") await openFile(sel);
+        say("Created " + name, true);
+      }
+      function closeIfInside(p) {
+        const inside = (x) => x && x.path != null && (x.path === p || x.path.startsWith(p + "/"));
+        if (inside(cur)) clearEditor();
+        hist = hist.filter((v) => !inside(v));
+        renderView();
+      }
+      async function rename() {
+        if (!sel || !sel.path) return say("Pick a file or folder first.");
+        const name = prompt("New name", sel.name);
+        if (!name || name === sel.name) return;
+        if (!validName(name)) return say("Names can't contain / \\ : * ? \" < > |");
+        if (await exists(sel.parent, name)) return say('"' + name + '" already exists here.');
+        await flush();
+        const old = sel.path,
+          np = dirname(old) ? dirname(old) + "/" + name : name;
+        await copyEntry(sel.handle, sel.parent, name);
+        await sel.parent.removeEntry(sel.name, { recursive: true });
+        closeIfInside(old);
+        if (expanded.delete(old)) expanded.add(np);
+        await refreshTree();
+        sel = nodes.get(np) || null;
+        await refreshTree();
+        if (sel && sel.kind === "file") await openFile(sel);
+        say("Renamed to " + name, true);
+      }
+      async function remove() {
+        if (!sel || !sel.path) return say("Pick a file or folder first.");
+        if (!confirm('Delete "' + sel.name + "\"? This can't be undone.")) return;
+        await flush();
+        const p = sel.path;
+        await sel.parent.removeEntry(sel.name, { recursive: true });
+        closeIfInside(p);
+        sel = null;
+        await refreshTree();
+        say("Deleted.", true);
+      }
+
+      /* ---------- Import / export ---------- */
+      async function addDir(dir, z) {
+        for await (const [n, h] of dir.entries()) {
+          if (h.kind === "file") z.file(n, await h.getFile());
+          else await addDir(h, z.folder(n));
+        }
+      }
+      async function exportZip() {
+        if (!window.JSZip)
+          return say("The zip library did not load. Check your internet connection.");
+        await flush();
+        const z = new JSZip();
+        await addDir(root, z);
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(await z.generateAsync({ type: "blob" }));
+        a.download = (rootName || "project") + ".zip";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        say("Exported " + a.download, true);
+      }
+      $("#impInput").onchange = async (e) => {
+        const files = [...e.target.files];
+        e.target.value = "";
+        if (!files.length) return;
+        const t = targetDir();
+        let n = 0;
+        try {
+          await flush();
+          for (const f of files) {
+            if (/\.zip$/i.test(f.name)) {
+              if (!window.JSZip)
+                return say("The zip library did not load. Check your internet connection.");
+              const z = await JSZip.loadAsync(f);
+              for (const en of Object.values(z.files)) {
+                if (en.dir) continue;
+                const parts = en.name.split("/").filter(Boolean);
+                if (!parts.length || parts.some((s) => s === "..")) continue;
+                await put(t.h, parts, await en.async("blob"));
+                n++;
+              }
+            } else {
+              await put(t.h, [f.name], f);
+              n++;
+            }
+          }
+          if (t.path) expanded.add(t.path);
+          await refreshTree();
+          if (cur && nodes.get(cur.path)) await openFile(nodes.get(cur.path));
+          say("Imported " + n + " file(s) into " + (t.path || rootName), true);
+        } catch (err) {
+          say("Import failed: " + err.message);
+        }
+      };
+
+      /* ---------- Lucide icons (inline, so they also work offline) ---------- */
+      const ICONS = {
+        eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+        "file-plus":
+          '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M9 15h6"/><path d="M12 18v-6"/>',
+        "folder-plus":
+          '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+        pencil:
+          '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+        copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+        "clipboard-paste":
+          '<path d="M12 14h8"/><path d="M16 4h2a2 2 0 0 1 2 2v2.37"/><path d="m17 17 3-3-3-3"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37"/><rect x="8" y="2" width="8" height="4" rx="1"/>',
+        "folder-tree":
+          '<path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M3 5a2 2 0 0 0 2 2h3"/><path d="M3 3v13a2 2 0 0 0 2 2h3"/>',
+        folder:
+          '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+        "folder-open":
+          '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+        file: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/>',
+        palette:
+          '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>',
+        image:
+          '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+        globe:
+          '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+        "code-xml": '<path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/>',
+        rocket:
+          '<path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09"/><path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05"/>',
+        video:
+          '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+        "audio-lines":
+          '<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>',
+        "panel-left-close":
+          '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+        "panel-left-open":
+          '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
+        ellipsis:
+          '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+        "maximize-2":
+          '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>',
+        "minimize-2":
+          '<path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/>',
+        trash:
+          '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+        upload:
+          '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
+        download:
+          '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+      };
+      const iconSvg = (name) =>
+        `<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+      document.querySelectorAll("i[data-icon]").forEach((el) => {
+        el.outerHTML = iconSvg(el.dataset.icon);
+      });
+
+      /* ---------- Copy / paste ---------- */
+      let clip = null;
+      function copyItem() {
+        if (!sel || !sel.path) return;
+        clip = sel;
+        say('Copied "' + sel.name + '". Right-click a folder and choose Paste.', true);
+      }
+      async function uniqueName(dir, name) {
+        if (!(await exists(dir, name))) return name;
+        const dot = name.lastIndexOf("."),
+          i = dot > 0 ? dot : name.length;
+        for (let k = 1; ; k++) {
+          const c = name.slice(0, i) + " copy" + (k > 1 ? " " + k : "") + name.slice(i);
+          if (!(await exists(dir, c))) return c;
+        }
+      }
+      async function pasteItem() {
+        if (!clip) return;
+        const t = targetDir();
+        if (
+          clip.kind === "directory" &&
+          (t.path === clip.path || t.path.startsWith(clip.path + "/"))
+        )
+          return say("You can't paste a folder into itself.");
+        await flush();
+        try {
+          const name = await uniqueName(t.h, clip.name);
+          await copyEntry(clip.handle, t.h, name);
+          if (t.path) expanded.add(t.path);
+          const np = t.path ? t.path + "/" + name : name;
+          await refreshTree();
+          sel = nodes.get(np) || null;
+          await refreshTree();
+          renderView();
+          say('Pasted "' + name + '" into ' + (t.path || rootName), true);
+        } catch (e) {
+          say("Could not paste (was the original deleted or renamed?): " + e.message);
+        }
+      }
+
+      /* ---------- Right-click menu in the explorer ---------- */
+      const menu = $("#menu");
+      const hideMenu = () => (menu.hidden = true);
+      function showMenu(e, n, at) {
+        e.preventDefault();
+        e.stopPropagation();
+        sel = n;
+        document
+          .querySelectorAll("#tree .row")
+          .forEach((r) => r.classList.toggle("sel", r.dataset.path === n.path));
+        const items = [
+          ["file-plus", "New file", () => create("file")],
+          ["folder-plus", "New folder", () => create("folder")],
+        ];
+        if (n.path) items.push(["copy", "Copy", copyItem]);
+        if (clip) items.push(["clipboard-paste", "Paste", pasteItem]);
+        if (n.path) items.push(["pencil", "Rename", rename], ["trash", "Delete", remove]);
+        menu.textContent = "";
+        for (const [icon, label, fn] of items) {
+          const b = document.createElement("button");
+          b.setAttribute("role", "menuitem");
+          b.innerHTML = iconSvg(icon) + label;
+          b.onclick = () => {
+            hideMenu();
+            fn();
+          };
+          menu.appendChild(b);
+        }
+        menu.hidden = false;
+        const r = menu.getBoundingClientRect();
+        menu.style.left =
+          Math.max(4, Math.min(at ? at.x - r.width : e.clientX, innerWidth - r.width - 4)) + "px";
+        menu.style.top =
+          Math.max(4, Math.min(at ? at.y + 2 : e.clientY, innerHeight - r.height - 4)) + "px";
+        menu.firstChild.focus();
+      }
+      menu.addEventListener("keydown", (e) => {
+        const b = [...menu.children],
+          i = b.indexOf(document.activeElement);
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          b[(i + 1) % b.length].focus();
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          b[(i - 1 + b.length) % b.length].focus();
+        }
+      });
+      $("#tree").oncontextmenu = (e) => {
+        if (e.target === e.currentTarget) showMenu(e, nodes.get(""));
+      };
+      document.addEventListener(
+        "click",
+        (e) => {
+          if (!menu.contains(e.target)) hideMenu();
+        },
+        true,
+      );
+      document.addEventListener("contextmenu", hideMenu);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") hideMenu();
+      });
+      addEventListener("blur", hideMenu);
+      addEventListener("resize", hideMenu);
+      $("#tree").addEventListener("scroll", hideMenu);
+
+      /* ---------- Minimize explorer / maximize preview ---------- */
+      function setToggle(btn, on, icon, onLabel, offLabel) {
+        btn.innerHTML = iconSvg(icon);
+        btn.title = on ? onLabel : offLabel;
+        btn.setAttribute("aria-label", btn.title);
+      }
+      $("#toggleFiles").onclick = () => {
+        const min = $("#files").classList.toggle("min");
+        $("main").classList.toggle("fmin", min);
+        setToggle(
+          $("#toggleFiles"),
+          min,
+          min ? "panel-left-open" : "panel-left-close",
+          "Restore explorer",
+          "Minimize explorer",
+        );
+        $("#toggleFiles").setAttribute("aria-expanded", String(!min));
+      };
+      function toggleMax() {
+        const on = document.body.classList.toggle("pmax");
+        setToggle(
+          $("#maxView"),
+          on,
+          on ? "minimize-2" : "maximize-2",
+          "Restore layout",
+          "Maximize preview",
+        );
+      }
+      $("#maxView").onclick = toggleMax;
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && document.body.classList.contains("pmax")) toggleMax();
+      });
+
+      /* ---------- Wire up ---------- */
+      $("#openFolder").onclick = openFolder;
+      $("#tempWs").onclick = tempWorkspace;
+      $("#imp").onclick = () => $("#impInput").click();
+      $("#exp").onclick = exportZip;
+      if (!("showDirectoryPicker" in window)) {
+        $("#openFolder").disabled = true;
+        $("#openFolder").title =
+          "Your browser can't open folders. Try Chrome or Edge on a computer or Chromebook.";
+      }
+      tempWorkspace().then(() =>
+        say(
+          window.showDirectoryPicker
+            ? 'Ready. Click "Open folder" to work in a real folder, or play in the temporary workspace.'
+            : "Ready. This browser can't open real folders, so use Import and Export to keep your work.",
+        ),
+      );
+    </script>
+  </body>
 </html>
