@@ -370,6 +370,71 @@
           padding: 12px 14px;
         }
       }
+      section.active {
+        outline: 3px solid var(--tang);
+        outline-offset: -3px;
+      }
+      textarea:focus-visible,
+      .row:focus-visible,
+      #tree:focus-visible,
+      iframe:focus-visible {
+        outline: none;
+      }
+      .title {
+        user-select: none;
+      }
+      #files.dropzone {
+        outline: 3px dashed var(--tang);
+        outline-offset: -3px;
+      }
+      dialog {
+        border: 0;
+        border-radius: 18px;
+        padding: 22px 24px;
+        width: min(92vw, 440px);
+        background: #fff;
+        color: var(--ink);
+        box-shadow: 0 20px 60px #1b1f4b66;
+      }
+      dialog::backdrop {
+        background: rgba(27, 31, 75, 0.35);
+        backdrop-filter: blur(5px);
+      }
+      dialog h2 {
+        margin: 0 0 8px;
+        font-size: 1.2rem;
+      }
+      #dlgMsg {
+        margin: 0 0 12px;
+        white-space: pre-line;
+      }
+      #dlgMsg:empty,
+      #dlgErr:empty {
+        display: none;
+      }
+      #dlgInput {
+        width: 100%;
+        font: inherit;
+        padding: 8px 10px;
+        border: 2px solid #1b1f4b55;
+        border-radius: 10px;
+        color: var(--ink);
+      }
+      #dlgErr {
+        margin: 6px 0 0;
+        color: #c0262d;
+        font-size: 0.9rem;
+      }
+      .dlgBtns {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 14px;
+      }
+      button.danger {
+        background: #e5484d;
+        color: #fff;
+      }
     </style>
   </head>
   <body>
@@ -378,12 +443,17 @@
         <span><span class="web">WEB</span>STUDIO</span><i data-icon="globe"></i>
       </h1>
       <button id="openFolder">Open folder</button>
-      <button id="tempWs">Temporary workspace</button>
+      <button
+        id="tempWs"
+        title="Switch to the temporary workspace saved in this browser. Click again to reset it."
+      >
+        Temporary workspace
+      </button>
       <div id="mode"></div>
     </header>
     <main>
       <section id="files" aria-label="Files">
-        <div class="title phead">
+        <div id="ehead" class="title phead">
           <i data-icon="folder-tree"></i><span id="etitle">Explorer</span>
           <button
             id="toggleFiles"
@@ -395,7 +465,7 @@
             <i data-icon="panel-left-close"></i>
           </button>
         </div>
-        <div id="tree" role="tree"></div>
+        <div id="tree" role="tree" tabindex="0" aria-label="Files and folders"></div>
         <div class="bar">
           <button
             id="imp"
@@ -410,7 +480,7 @@
           <input id="impInput" type="file" multiple hidden />
         </div>
       </section>
-      <section id="edit" aria-label="Editor">
+      <section id="edit" aria-label="Editor" tabindex="-1">
         <div class="title phead">
           <i data-icon="code-xml"></i><span id="fname">Code</span>
           <button
@@ -454,7 +524,7 @@
         ></textarea>
       </section>
       <section id="view" aria-label="Preview">
-        <div class="title phead">
+        <div id="vhead" class="title phead">
           <i data-icon="eye"></i><span id="ptitle">Preview</span>
           <button id="back" class="ghost" disabled title="Back" aria-label="Back">
             <svg
@@ -493,6 +563,18 @@
       </div>
     </footer>
     <div id="menu" role="menu" hidden></div>
+    <dialog id="dlg" aria-labelledby="dlgTitle">
+      <form id="dlgForm" method="dialog">
+        <h2 id="dlgTitle"></h2>
+        <p id="dlgMsg"></p>
+        <input id="dlgInput" type="text" autocomplete="off" spellcheck="false" hidden />
+        <p id="dlgErr" role="alert"></p>
+        <div class="dlgBtns">
+          <button type="button" id="dlgCancel" class="ghost">Cancel</button>
+          <button type="submit" id="dlgOk" value="ok">OK</button>
+        </div>
+      </form>
+    </dialog>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script>
@@ -561,6 +643,7 @@
             },
             async close() {
               s.blob = b;
+              memChanged();
             },
           };
         }
@@ -577,6 +660,7 @@
             if (!o.create) throw notFound();
             e = new MemFile(n);
             this.m.set(n, e);
+            memChanged();
           }
           if (e.kind !== "file") throw new DOMException("Mismatch", "TypeMismatchError");
           return e;
@@ -587,12 +671,14 @@
             if (!o.create) throw notFound();
             e = new MemDir(n);
             this.m.set(n, e);
+            memChanged();
           }
           if (e.kind !== "directory") throw new DOMException("Mismatch", "TypeMismatchError");
           return e;
         }
         async removeEntry(n) {
           if (!this.m.delete(n)) throw notFound();
+          memChanged();
         }
         async *entries() {
           for (const x of this.m) yield x;
@@ -605,6 +691,133 @@
         s.textContent = msg;
         s.className = good ? "ok" : "";
       }
+      /* ---------- Custom dialogs (replace prompt / confirm) ---------- */
+      const dlg = $("#dlg"),
+        dinp = $("#dlgInput"),
+        derr = $("#dlgErr"),
+        dok = $("#dlgOk");
+      $("#dlgCancel").onclick = () => dlg.close("cancel");
+      function ask({
+        title,
+        message = "",
+        input = false,
+        value = "",
+        ok = "OK",
+        danger = false,
+        validate,
+      }) {
+        return new Promise((res) => {
+          $("#dlgTitle").textContent = title;
+          $("#dlgMsg").textContent = message;
+          dinp.hidden = !input;
+          dinp.value = value;
+          derr.textContent = "";
+          dok.textContent = ok;
+          dok.classList.toggle("danger", danger);
+          $("#dlgForm").onsubmit = (e) => {
+            if (input && validate) {
+              const err = validate(dinp.value.trim());
+              if (err) {
+                e.preventDefault();
+                derr.textContent = err;
+              }
+            }
+          };
+          dlg.onclose = () =>
+            res(
+              dlg.returnValue === "ok" ? (input ? dinp.value.trim() : true) : input ? null : false,
+            );
+          dlg.returnValue = "";
+          dlg.showModal();
+          if (input) {
+            dinp.focus();
+            dinp.select();
+          } else (danger ? $("#dlgCancel") : dok).focus();
+        });
+      }
+
+      /* ---------- Auto-save the temporary workspace in this browser (IndexedDB) ---------- */
+      let memRoot = null,
+        restoring = false,
+        persistTimer;
+      const idb = () =>
+        new Promise((ok, no) => {
+          const r = indexedDB.open("webstudio", 1);
+          r.onupgradeneeded = () => r.result.createObjectStore("kv");
+          r.onsuccess = () => ok(r.result);
+          r.onerror = () => no(r.error);
+        });
+      async function idbSet(k, v) {
+        const db = await idb();
+        return new Promise((ok, no) => {
+          const t = db.transaction("kv", "readwrite");
+          t.objectStore("kv").put(v, k);
+          t.oncomplete = () => (db.close(), ok());
+          t.onerror = () => no(t.error);
+        });
+      }
+      async function idbGet(k) {
+        const db = await idb();
+        return new Promise((ok, no) => {
+          const q = db.transaction("kv").objectStore("kv").get(k);
+          q.onsuccess = () => (db.close(), ok(q.result));
+          q.onerror = () => no(q.error);
+        });
+      }
+      function snapshot(d, path = "") {
+        const out = [];
+        for (const [n, h] of d.m) {
+          const p = path ? path + "/" + n : n;
+          if (h.kind === "file") out.push({ path: p, kind: "file", data: h.blob });
+          else out.push({ path: p, kind: "directory" }, ...snapshot(h, p));
+        }
+        return out;
+      }
+      function memChanged() {
+        if (restoring || !memRoot) return;
+        clearTimeout(persistTimer);
+        persistTimer = setTimeout(persistNow, 150);
+      }
+      async function persistNow() {
+        clearTimeout(persistTimer);
+        if (!memRoot) return;
+        try {
+          await idbSet("workspace", { name: memRoot.name, entries: snapshot(memRoot) });
+        } catch (e) {
+          console.warn("Could not save the workspace in this browser", e);
+        }
+      }
+      async function loadSaved() {
+        try {
+          const saved = await idbGet("workspace");
+          if (!saved || !Array.isArray(saved.entries)) return null;
+          restoring = true;
+          const d = new MemDir(saved.name || "Temporary workspace");
+          for (const e of saved.entries) {
+            if (e.kind === "directory") {
+              let x = d;
+              for (const seg of e.path.split("/"))
+                x = await x.getDirectoryHandle(seg, { create: true });
+            } else await put(d, e.path.split("/"), e.data);
+          }
+          return d;
+        } catch (e) {
+          console.warn(e);
+          return null;
+        } finally {
+          restoring = false;
+        }
+      }
+      function saveNow() {
+        if (timer && cur && cur.handle instanceof MemFile)
+          cur.handle.blob = new Blob([$("#code").value]);
+        persistNow();
+      }
+      addEventListener("pagehide", saveNow);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") saveNow();
+      });
+
       const validName = (n) => n && n !== "." && n !== ".." && !/[\/\\:*?"<>|]/.test(n);
       const dirname = (p) => p.split("/").slice(0, -1).join("/");
       async function exists(dir, n) {
@@ -658,7 +871,14 @@
         const n = nodes.get("index.html");
         if (n) await openFile(n);
       }
-      async function tempWorkspace() {
+      const MEDIA = {
+        png: "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAADjklEQVR42u1bvW7UQBDOI1xPwbVQpQHRBJwQQgiUSLRWniBlROUiLUqXAoqraKA4SgqkSFdAiYR4Al7A4gkWf+A9bN/+zOyffbArfdLpvJ7dmd352dnxzk5uueUWu924+bRoUDVYNrhuUDcQA9Tts2Xbt9hmhmcNypYZ4YllS2u2DYzPGywCMK0DaM//R8anK4hWX40TvnfnRJydHok3F4fi89sD8eNTIcS3Bz3gPzxDH/TFOwRBVGMyvtvgq4npV+ePlMxSgXdBwyIMzGE3NfOlxpKL58+OxcfXD52Z1gE0QVsjBMylTMn8xiRu3T4R7y4PgzM+BMbAWBpBlLGZVxo66OzPL0V05iUwFsbUGcikK59i1U27IclOUDGPbfj9w/5ozEtgDhqVKENa+3qKzFuEUAfxDipXNyXmu0JQucjgQc6YOu9oEyqf8HbD2k+VeQmNd5h7uzzoWEpX5+MiFfZg4b363K0PnQxhK1zoaFRh7rz6CEE5IWs3dsdvl9DYl44ibF5QmZ8NpUcdGP10hxbO5EPQ0dCYsYMeSJ46cdOpbSJ0SooAemksHEc9/DA7fghFB8Dch+k1igB6L1HP81MUAOY+fJeSvXXablNUAQ2tghz5cQOfKRlBQ2BUkfUf+bnU7is0HfBAtgPtxcS6M5KUKQOYGHTAw0AA1yYB1C4GcMpQGMKa7AG2nXkJsifIAsgCIApg1eDqvhAv9/4Av1cJmWKOzxGA3QhioGrv7+AS+G+ViHnG+FwjaHeDXckPgWexBcAcn+sG7YGQbnCJ2AJgjs8NhOyh8JYJgBsK2w9DnS3YyxrdPU6mAhirZ6wNKsA6DJGOwx0jtNH3ffzIEWNseCuNEWQfh8kJkdYNjZE2V6W9dW7QNSFCTompzu0xb41UyRLm/MqgSVFV+vlo/0mU+wPQBG1qut45KcpNi6t2wemLx8EFAJqc1XdOi3MvRhSBxloIIXYCaKiYN+UrvC9GuFdjCmOzVgcfm4B3VdvelK0OcjXmcjlqKFn5/YyTXEFfG73ol6Mu1+OmSUtbImsFu7sJv2WNoKESzMp80Otx1wIJnTqEgOmSJkqBhGuJDFaTWOlJAmiZErRRS2R8iqSwJX0EgXdt1/LRi6RClMkhKIHuGgoce4JFX8odQLIyuZCFklgxMAd97gL/UV3mKIWSuVQ2F0vncvn8wUT+ZCZ/NJU/m8sfTuaW27/VfgFWfbkCLpwWOwAAAABJRU5ErkJggg==",
+        wav: "UklGRuQSAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YcASAACAgIKCgYCAf3x5dnd+h42Mh4KAfnlxam17jJiXjoWAfndrYGN1j6GilYiBfnZmV1huj6isnoyCfnVjUE5lja62p5GDfnZhSkRcibK/sJeFf3ZhRz1Tg7DCtZqHgHhlSz5QfKrAtp2IgHppUEBNdaS9uKCKgXttVENLb526uKKMgXxwWUVJape2uKSOgn1zXUlJZZGyuKeQg351YUxIYYuut6mShH93ZU9JXYWptqqUhX95aVNKWn+ktayXhoB6bFdLV3qfs62ZiIB8b1tNVXWasK2biYF9cl5PVHCVra6di4F9dGJSU2yQqq6fjIJ+dmVUU2iLp62gjoN/eGhXU2WGo62ikIR/eWxaU2KBn6ujkYSAe25dVGB9m6qkk4aAfHFgVl54l6illYeAfXNjV1x1k6all4iBfnVmWVxxj6SlmImBfndpW1tui6GlmouCf3lsXVtrh56lm4yCf3puYFtog5uknI2Df3twYlxmf5ijnY+EgHxzZV1le5ShnpCFgH11Z15jeJGgnpKGgH52amBjdY2enpOHgX54bGFicoqcnpSIgX95bmNicIeZnpWJgn97cGViboSXnZaKgn98cmdibICUnZeLg4B8dGljan2SnJiNhIB9dmtkaXuPmpiOhIB+d21laHiMmZiPhYB+eW9maHaJl5mQhoF/enFoZ3SHlZiRh4F/e3JpZ3KElJiSiIJ/fHRraHCBkZeSiYJ/fXZsaG9/j5eTioOAfXduaW59jZaTi4OAfnhwaW16i5WUjISAfnpxamx4iZOUjISAf3tza2x3hpKUjYWBf3x0bWx1hJGUjoaBf3x2bmx0go+Tj4eBf313b2xygI2Tj4iCgH54cW1xfouSkIiCgH55cm1xfIqRkImDgH56c25weoiQkIqDgH97dW9weYaPkIqEgH98dnBvd4SOkIuEgX99d3FvdoKNkIyFgX99eHJwdYGLj4yGgX9+eXNwdH+Kj4yGgoB+enRwdH2Ijo2HgoB+e3Vxc3yHjY2IgoB/fHZyc3uFjY2Ig4B/fHdyc3mEjI2Jg4B/fXhzcniCi42JhIF/fXl0c3eBio2KhIF/fnp1c3eAiIyKhYGAfnt2c3Z+h4yKhYGAf3t3c3Z9houKhoKAf3x3dHV8hYuKhoKAf314dHV7hIqKh4KAf315dXV6gomKh4OAf356dnV5gYiKiIOAf357dnV5gIeKiISBf357d3V4f4aKiISBgH98eHZ4foWJiISBgH98eXZ3fYSJiIWBgH99eXZ3fIOIiIWCgH99end3e4KIiIaCgH9+e3d3e4GHiIaCgH9+e3h3eoCGiIaDgH9+fHh3eoCFiIaDgYB/fHl3eX+FiIeDgYB/fXp4eX6Eh4eEgYB/fXp4eX2Dh4eEgYB/fnt4eXyChoeEgYB/fnt5eHyBhoeFgoB/fnx5eHuBhYeFgoB/f3x6eXuAhYaFgoCAf316eXt/hIaFg4CAf317eXp+g4aFg4GAf357eXp+g4aFg4GAf357eXp9goWFg4GAf358enp9gYWFhIGAf358enp8gYSFhIGAf399enp8gISFhIKAf399e3p8f4OFhIKAgH99e3p7f4OFhIKAgH9+fHp7foKFhIKAgH9+fHp7foKEhIOBgH9+fHt7fYGEhIOBgH9/fXt7fYGEhIOBgH9/fXt7fYCDhIOBgH9/fXx7fICDhIOBgIB/fnx7fH+ChIOCgIB/fnx7fH+ChIOCgIB/fn17fH6ChIOCgIB/fn17fH6Bg4OCgYB/f318fH6Bg4OCgYB/f318fH2Ag4OCgYB/f358fH2AgoOCgYB/f358fH1/goODgYCAf359fH1/goODgYCAf359fH1/gYODgYCAf399fHx+gYODgoCAf399fHx+gYKDgoCAf39+fXx+gIKDgoCAf39+fXx+gIKDgoGAf39+fXx9gIKDgoGAgH9+fX19f4GCgoGAgH9+fX19f4GCgoGAgH9/fn19f4GCgoGAgH9/fn19foGCgoGAgH9/fn19foCCgoGAgH9/fn19foCCgoGAgH9/fn19foCBgoGAgH9/fn19fn+BgoKBgIB/f359fn+BgoKBgIB/f359fn+BgoKBgIB/f359fX+AgoKBgIB/f359fX+AgYKBgIB/f35+fX6AgYKBgIB/f35+fX6AgYKBgIB/f39+fX6AgYKBgICAf39+fn5/gYGBgICAf39+fn5/gYGBgICAf39+fn5/gIGBgYCAf39+fn5/gIGBgYCAf39+fn5/gIGBgYCAf39/fn5/gIGBgYCAf39/fn5+gIGBgYCAf39/fn5+f4GBgYCAgH9/fn5+f4CBgYCAgH9/fn5+f4CBgYCAgH9/f35+f4CAgYGAf315eH+IioWBf3pycHyNk4qCf3lsZ3iSm5CDf3dmXnOVpJeFf3diVmyXrJ6If3deTWSXtKaLgHdcRlyVu6+PgXdaP1KSwbiUgXhaOEmNw76YgnldO0aGwL+bg3thPkOAvMGehHxlQUB5uMKhhX1oRD9zs8Okh35rSD5srsOniH5uSz1nqcOqin9xTz1ho8KtjIBzUz1cncGvjoB1Vj5Yl8CykIF3Wj9Ukb20koF5XkFQi7u2lYJ6YUNNhbi4l4N7ZUZKgLW5moR8aEhIerG6nYV9a0tHdK27n4Z+bk5Gb6i7ood+cFJFaqS7pYl/c1VFZZ+6p4p/dVhFYZq5qYyAd1xGXZS4q46BeF9HWY+2rZCBemJJVoq0r5KCe2VLU4WxsZSCfGhNUX+uspeDfWtPT3qrs5mEfW5STnans5uFfnBUTXGjtJ6Gf3JXTGyfs6CIf3RaTGibs6KJf3ZdTWSWsqSLgHhgTWGSsaaMgHljTl6Nr6iOgXpmUFuJramQgXtoUVmEq6uSgnxrU1eAqKyUg31tVVV7payWhH5wV1R3oq2YhH5yWlNzn62ahX90XFNvm62ch392X1Nrl62eiH93YVNolKygiYB5ZFNlkKuhi4B6ZlRijKmjjIF7aVZgiKikjoF8a1ddg6alkIJ9bVlcgKOmkYJ9cFpafKGnk4N+clxZeJ6nlYR+dF5ZdJunl4V/dWFYcZinmIZ/d2NYbpWnmod/eGVYa5GmnIiAeWdZaI6lnYmAe2laZoqknouBe2xbY4ejoIyBfG5cYoOhoY6BfXBdYH+foY+CfnJfX3ydopGDfnNhXnmaopKDf3VjXXaYo5SEf3dkXXOVopWFf3hmXXCSopeGgHloXW2PopiHgHpqXmuMoZmIgHtsXmmJoJuJgHxuX2eGnpyLgX1wYGWDnZ2MgX1yYmSAm52Ngn5zY2N9mZ6Pgn51ZGJ6l56Qg392ZmJ3lZ6RhH94aGF0kp6ThH95aWFykJ6UhX96a2FwjZ2VhoB7bWJtip2Wh4B8b2JsiJyXiIB8cGNqhZqYiYF9cmRpgpmZioF+c2VngJiajIF+dWZmfZaajYJ+dmhmepSajoJ/d2lleJKaj4N/eWtldpCakIR/emxlc46akYR/e25lcYuakoWAe29lcImZk4aAfHFmboeYlIeAfXJnbYSXlYiAfXRoa4KWlomBfnVpaoCVloqBfnZqan2Tl4uCf3draXuRl4yCf3hsaHmQl42Df3ltaHeOl46Df3pvaHWMl4+Ef3twaHOKlpCFgHxxaXKIlpGFgH1yaXCGlZKGgH10am+ElJKHgH51am6Ck5OIgX52a22AkpSJgX53bGx9kZSKgX94bWx8j5SLgn95bmt6jpSMgn96b2t4jJSMg397cWt2ipSNg398cmt1iZSOhIB8c2tzh5OPhYB9dGxyhZKQhYB9dWxxg5KQhoB+dm1wgZGRh4F+d25vgJCRiIF/eG9vfo+RiIF/eXBufI2SiYF/enBueoySioJ/e3FueYuSi4J/fHJud4mRjIOAfHNudoeRjIOAfXVudYaRjYSAfXZudISQjoWAfnZvc4OPjoWAfndvcoGPj4aAfnhwcX+Oj4eBf3lxcX6Nj4eBf3pycHyMj4iBf3tycHuKj4mCf3tzcHqJj4mCf3x0cHiIj4qCf311cHeHj4uDgH12cHaFj4uDgH53cHWEjoyEgH54cXSCjYyFgH54cXSBjY2FgH95cnN/jI2GgH96c3N+i42GgX97c3J9io2HgX97dHJ8iY2IgX98dXJ6iI2Ign98dXJ5h42JgoB9dnJ4ho2JgoB9d3J3hI2Kg4B+eHJ2g4yKg4B+eXN2goyLhIB+eXN1gYuLhIB/enR1gIqLhYB/e3R0foqMhoF/e3V0fYmMhoF/fHV0fIiMh4F/fHZze4eMh4F/fXdzeoaMiIKAfXd0eYWLiIKAfnh0eISLiYKAfnl0eIOLiYOAfnl0d4KKiYOAf3p1doGKioSAf3t1doCJioSAf3t2dn6IioWAf3x2dX2IioWBf3x3dXyHioaBf313dXyGioaBf314dXuFioeBf354dXqEioeCgH55dXmDioeCgH56dXmCiYiCgH56dniBiYiDgH97dneAiIiDgH97dneAiImEgH98d3d/h4mEgH98d3Z+h4mFgX99eHZ9homFgX99eHZ8hYmFgX99eXZ7hImGgX9+eXZ7hImGgoB+enZ6g4iGgoB+end5goiHgoB/e3d5gYiHgoB/e3d4gIeHg4B/fHd4gIeHg4B/fHh4f4aIhIB/fXh4foaIhIB/fXl3fYWIhIF/fXl3fIWIhYF/fnp3fISIhYGAfnp3e4OHhYGAfnt4e4KHhoKAfnt4eoKHhoKAf3t4eoGHhoKAf3x4eYCGhoKAf3x4eYCGhoOAf315eX+Gh4OAf315eX6Fh4OAf316eH2Eh4SAf356eH2Eh4SBf356eHyDh4SBf357eHyDh4WBgH57eXuChoWBgH98eXuBhoWCgH98eXqBhoWCgH98eXqAhoWCgH99eXqAhYaCgH99enp/hYaDgH99enl+hIaDgH9+enl+hIaDgH9+e3l9g4aDgH9+e3l9g4aEgX9+e3l8goaEgYB/fHl8goWEgYB/fHp7gYWEgYB/fHp7gYWFgYB/fXp7gIWFgoB/fXp7gISFgoB/fXp6f4SFgoB/fnt6foSFgoB/fnt6foOFg4B/fnt6fYOFg4B/fnx6fYKFg4F/fnx6fYKFg4GAf3x6fIGFhIGAf3x6fIGFhIGAf316fICEhIGAf317e4CEhIGAf317e4CEhIKAf357e3+EhIKAf357e3+DhIKAf357e36DhIKAf358e36ChIOAf358e32ChIOAf398e32ChIOBgH99e32BhIOBgH99e3yBhIOBgH99e3yAhIOBgH99e3yAhISBgH9+e3yAg4SBgH9+fHx/g4SCgH9+fHt/g4SCgH9+fHt+goSCgH9+fHt+goSCgH9/fHt+goSCgH9/fXt9gYSDgIB/fXt9gYSDgYB/fXt9gYODgYB/fXx9gIODgYB/fnx8gIODgYB/fnx8gIODgYB/fnx8f4ODgYB/fnx8f4KDgoB/fnx8foKDgoB/f318foKDgoB/f318foGDgoCAf318foGDgoCAf318fYGDgoCAf318fYCDgoGAf358fYCDg4GAf358fYCDg4GAf358fX+Cg4GAf358fH+Cg4GAf359fH+Cg4GAf399fH+Cg4GAf399fH6Bg4KAf399fH6Bg4KAgH99fH6Bg4KAgH9+fH6Bg4KAgH9+fH2Ag4KAgH9+fH2AgoKBgH9+fX2AgoKBgH9+fX2AgoKBgH9+fX1/goKBgH9/fX1/goKBgH9/fX1/gYKBgH9/fX1+gYKBgH9/fX1+gYKBgIB/fn1+gYKCgIB/fn1+gYKCgIB/fn1+gIKCgIB/fn19gIKCgIB/fn19gIKCgYB/fn19f4KCgYB/f319f4KCgYB/f319f4GCgYB/f319f4GCgYB/f359f4GCgYB/f359foGCgYCAf359foGCgYCAf359foCCgYCAf359foCCgYCAf359foCCgoCAf359foCCgoCAf399fn+BgoCAf399fX+BgoGAf39+fX+BgoGAf39+fX+BgoGAf39+fX+BgoGAf39+fX+BgoGAf39+fX6AgoGAgH9+fX6AgoGAgH9+fX6AgoGAgH9+fX6AgYGAgH9/fn6AgYGAgH9/fn6AgYGAgH9/fn5/gYGAgH9/fn5/gYGBgH9/fn5/gYGBgH9/fn5/gYGBgH9/fn5/gYGBgIB/fn5+gIGBgIB/fn5+gIGBgIB/fn5+gIGBgIB/f35+gIGBgIB/f35+gIGBgIB/f35+f4GBgIB/f35+f4GBgIB/f35+f4GBgIB/f35+f4GBgIB/f35+f4GBgYB/f35+f4CBgYB/f35+f4CBgYCAf35+f4CBgYCAf39+foCBgYCAf39+foCBgYCAf39+foCBgYCAf39+foCBgYCAf39+fn+BgYCAf39+fn+BgYCAf39+fn+BgYCAf39+fn+AgYA=",
+        mp4: "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAQEbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAy50cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAKAAAAB4AAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAIAAABAAAAAAKmbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAUABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAACUW1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAhFzdGJsAAAAwXN0c2QAAAAAAAAAAQAAALFhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAKAAeABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAN2F2Y0MBZAAM/+EAGmdkAAyscgRChH5cBEAAAAMAQAAABQPFCmEYAQAGaOhDssiw/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAHHYAABx2AAAABhzdHRzAAAAAAAAAAEAAAAUAAAEAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAiGN0dHMAAAAAAAAADwAAAAEAAAgAAAAAAQAAHAAAAAABAAAMAAAAAAIAAAAAAAAAAgAABAAAAAABAAAYAAAAAAEAAAgAAAAAAQAAAAAAAAACAAAEAAAAAAEAABgAAAAAAQAACAAAAAABAAAAAAAAAAIAAAQAAAAAAQAAEAAAAAACAAAEAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAFAAAAAEAAABkc3RzegAAAAAAAAAAAAAAFAAACDwAAAOiAAABCAAAALUAAACkAAAAqwAAAIUAAAJOAAABWAAAAG4AAADMAAAAlgAAAcMAAADxAAAAjwAAALoAAAC3AAABPQAAAREAAACPAAAAFHN0Y28AAAAAAAAAAQAABDQAAABidWR0YQAAAFptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAC1pbHN0AAAAJal0b28AAAAdZGF0YQAAAAEAAAAATGF2ZjYwLjE2LjEwMAAAAAhmcmVlAAAcfm1kYXQAAAK9BgX//7ncRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MTYgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDEzMyBtZT11bWggc3VibWU9MTAgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0yNCBjaHJvbWFfbWU9MSB0cmVsbGlzPTIgOHg4ZGN0PTEgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBzdGl0Y2hhYmxlPTEgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTggYl9weXJhbWlkPTIgYl9hZGFwdD0yIGJfYmlhcz0wIGRpcmVjdD0zIHdlaWdodGI9MSBvcGVuX2dvcD0wIHdlaWdodHA9MiBrZXlpbnQ9MjUwIGtleWludF9taW49MTAgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD02MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTM2LjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAV3ZYiBAAS/2fu6jBIc08aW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",
+      };
+      const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      async function buildSample() {
+        restoring = true;
         const d = new MemDir("Temporary workspace");
         await put(
           d,
@@ -732,11 +952,35 @@ button.addEventListener("click", function () {
 `,
           ]),
         );
-        await setRoot(
-          d,
-          d.name,
-          "Temporary workspace: lives only in this tab. Use Export to keep your work.",
-        );
+        await put(d, ["images", "smile.png"], new Blob([bytes(MEDIA.png)], { type: "image/png" }));
+        await put(d, ["sounds", "chime.wav"], new Blob([bytes(MEDIA.wav)], { type: "audio/wav" }));
+        await put(d, ["videos", "sample.mp4"], new Blob([bytes(MEDIA.mp4)], { type: "video/mp4" }));
+        restoring = false;
+        return d;
+      }
+      const TEMP_LABEL =
+        "Temporary workspace: saved in this browser (clearing site data erases it). Use Export to keep a copy.";
+      async function useTemp(reset) {
+        if (reset || !memRoot) {
+          memRoot = (!reset && (await loadSaved())) || (await buildSample());
+          await persistNow();
+        }
+        await setRoot(memRoot, memRoot.name, TEMP_LABEL);
+      }
+      async function tempClick() {
+        if (memRoot && root === memRoot) {
+          const ok = await ask({
+            title: "Reset the temporary workspace?",
+            message:
+              "This replaces everything in the temporary workspace with the sample project. Your own files there will be deleted.\n\nTip: use Export first if you want to keep a copy.",
+            ok: "Reset",
+            danger: true,
+          });
+          if (ok) {
+            await useTemp(true);
+            say("Temporary workspace reset.", true);
+          }
+        } else await useTemp(false);
       }
       async function openFolder() {
         try {
@@ -750,6 +994,7 @@ button.addEventListener("click", function () {
 
       /* ---------- File tree ---------- */
       async function refreshTree() {
+        const hadFocus = $("#tree").contains(document.activeElement);
         nodes.clear();
         const tree = $("#tree");
         tree.textContent = "";
@@ -760,21 +1005,24 @@ button.addEventListener("click", function () {
         if (!tree.children.length) tree.innerHTML = '<div class="empty">Empty folder</div>';
         for (const r of tree.children)
           r.classList.toggle("sel", !!sel && r.dataset.path === sel.path);
+        const sr = tree.querySelector(".row.sel");
+        if (sr) sr.scrollIntoView({ block: "nearest" });
+        if (hadFocus) tree.focus({ preventScroll: true });
       }
       /* ---------- Drag & drop: move files and folders between folders ---------- */
       let dragPath = null;
-      const canDrop = (target) =>
+      const canDrop = (target, copy) =>
         dragPath !== null &&
-        target !== dirname(dragPath) &&
         target !== dragPath &&
-        !target.startsWith(dragPath + "/");
+        !target.startsWith(dragPath + "/") &&
+        (copy || target !== dirname(dragPath));
       function dragSetup(d, n) {
         if (n.path) {
           d.draggable = true;
           d.ondragstart = (e) => {
             dragPath = n.path;
             e.dataTransfer.setData("text/plain", n.path);
-            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.effectAllowed = "copyMove";
             setTimeout(() => d.classList.add("dragging"), 0);
           };
           d.ondragend = () => {
@@ -785,51 +1033,57 @@ button.addEventListener("click", function () {
         }
         if (n.kind === "directory") {
           d.ondragover = (e) => {
-            if (!canDrop(n.path)) return;
+            const copy = e.ctrlKey || e.altKey;
+            if (!canDrop(n.path, copy)) return;
             e.preventDefault();
-            e.dataTransfer.dropEffect = "move";
+            e.dataTransfer.dropEffect = copy ? "copy" : "move";
             d.classList.add("drop");
           };
           d.ondragleave = () => d.classList.remove("drop");
           d.ondrop = (e) => {
+            if (dragPath === null) return;
             e.preventDefault();
             d.classList.remove("drop");
-            if (canDrop(n.path)) moveTo(n.path);
+            const copy = e.ctrlKey || e.altKey;
+            if (canDrop(n.path, copy)) moveTo(n.path, copy);
           };
         }
       }
-      async function moveTo(targetPath) {
+      async function moveTo(targetPath, copy) {
         const src = nodes.get(dragPath),
           dst = nodes.get(targetPath);
         dragPath = null;
         if (!src || !dst) return;
-        if (await exists(dst.handle, src.name))
+        let name = src.name;
+        if (copy) name = await uniqueName(dst.handle, name);
+        else if (await exists(dst.handle, src.name))
           return say('"' + src.name + '" already exists in ' + (targetPath || rootName) + ".");
         await flush();
         const old = src.path,
-          np = targetPath ? targetPath + "/" + src.name : src.name;
+          np = targetPath ? targetPath + "/" + name : name;
         try {
-          await copyEntry(src.handle, dst.handle, src.name);
-          await src.parent.removeEntry(src.name, { recursive: true });
+          await copyEntry(src.handle, dst.handle, name);
+          if (!copy) await src.parent.removeEntry(src.name, { recursive: true });
         } catch (e) {
-          return say("Could not move: " + e.message);
+          return say("Could not " + (copy ? "copy" : "move") + ": " + e.message);
         }
-        const inside = (x) => x === old || x.startsWith(old + "/");
-        const remap = (x) => (inside(x) ? np + x.slice(old.length) : x);
-        if (cur && inside(cur.path)) {
-          cur = await byPath(remap(cur.path).split("/"));
-          $("#fname").textContent = "Code - " + cur.path;
+        if (!copy) {
+          const inside = (x) => x === old || x.startsWith(old + "/");
+          const remap = (x) => (inside(x) ? np + x.slice(old.length) : x);
+          if (cur && inside(cur.path)) {
+            cur = await byPath(remap(cur.path).split("/"));
+            $("#fname").textContent = "Code - " + cur.path;
+          }
+          hist = hist.map((v) => (v.path && inside(v.path) ? { ...v, path: remap(v.path) } : v));
+          expanded = new Set([...expanded].map(remap));
         }
-        hist = hist.map((v) => (v.path && inside(v.path) ? { ...v, path: remap(v.path) } : v));
-        expanded = new Set([...expanded].map(remap));
         if (targetPath) expanded.add(targetPath);
         await refreshTree();
         sel = nodes.get(np) || null;
         await refreshTree();
         renderView();
-        say("Moved " + src.name + " to " + (targetPath || rootName), true);
+        say((copy ? "Copied " : "Moved ") + name + " to " + (targetPath || rootName), true);
       }
-
       function fileIcon(name) {
         if (PAGE.test(name)) return "code-xml";
         if (/\.css$/i.test(name)) return "palette";
@@ -843,7 +1097,7 @@ button.addEventListener("click", function () {
       function addRow(n, depth) {
         const d = document.createElement("div");
         d.className = "row";
-        d.tabIndex = 0;
+        d.tabIndex = -1;
         d.dataset.path = n.path;
         d.style.paddingLeft = 8 + depth * 16 + "px";
         const icon =
@@ -867,9 +1121,6 @@ button.addEventListener("click", function () {
         };
         d.appendChild(more);
         d.onclick = () => pick(n.path);
-        d.onkeydown = (e) => {
-          if (e.key === "Enter" && e.target === d) pick(n.path);
-        };
         d.oncontextmenu = (e) => showMenu(e, n);
         dragSetup(d, n);
         $("#tree").appendChild(d);
@@ -917,18 +1168,23 @@ button.addEventListener("click", function () {
         syncFormat();
       }
       // Only called when a kid clicks a file in the explorer (or creates a new file).
+      let openSeq = 0;
       async function openFile(n) {
+        const my = ++openSeq;
         await flush();
+        if (my !== openSeq) return;
         if (TEXT.test(n.name)) {
+          const text = await (await n.handle.getFile()).text();
+          if (my !== openSeq) return;
           cur = n;
-          $("#code").value = await (await n.handle.getFile()).text();
+          $("#code").value = text;
           $("#code").disabled = false;
           $("#code").placeholder = "";
           $("#fname").textContent = "Code - " + n.path;
           if (PAGE.test(n.name)) hist = [{ type: "page", path: n.path }];
           else if (IMG.test(n.name)) hist = [{ type: "image", path: n.path }]; // svg: editor + preview
-        } else if (IMG.test(n.name)) {
-          clearEditor("Not available: this is a picture, so there is no text to edit.");
+        } else if (IMG.test(n.name) || AUD.test(n.name) || VID.test(n.name)) {
+          clearEditor("Not available: this file has no text to edit.");
           $("#fname").textContent = "Code - " + n.path;
           hist = [{ type: "image", path: n.path }];
         } else return say("This kind of file can't be opened here.");
@@ -977,10 +1233,6 @@ button.addEventListener("click", function () {
           await flush();
           await save();
           if (liveView()) renderView();
-        }
-        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") {
-          e.preventDefault();
-          cleanUp();
         }
       });
 
@@ -1053,8 +1305,14 @@ button.addEventListener("click", function () {
       /* ---------- Preview ---------- */
       const ICON_EXT =
         '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
+      const KEYFWD = `document.addEventListener('keydown', function (e) {
+  if (((e.ctrlKey || e.metaKey) && e.shiftKey) || e.key === 'Escape') {
+    if (e.key !== 'Escape') e.preventDefault();
+    parent.postMessage({ studioKey: { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, code: e.code } }, '*');
+  }
+});`;
       const msgDoc = (body) =>
-        `<body style="margin:0;padding:24px;font:16px/1.5 sans-serif;color:#1B1F4B">${body}`;
+        `<body style="margin:0;padding:24px;font:16px/1.5 sans-serif;color:#1B1F4B">${body}<script>${KEYFWD}<\/script>`;
       async function byPath(parts) {
         let d = root;
         for (const s of parts.slice(0, -1)) d = await d.getDirectoryHandle(s);
@@ -1117,7 +1375,8 @@ button.addEventListener("click", function () {
   if (h.charAt(0) === '#') return;
   e.preventDefault();
   parent.postMessage({ studioLink: h }, '*');
-});`;
+});
+${KEYFWD}`;
         (doc.body || doc.documentElement).appendChild(nav);
         return {
           html: "<!doctype html>" + doc.documentElement.outerHTML,
@@ -1129,7 +1388,13 @@ button.addEventListener("click", function () {
           cur && cur.path === path && TEXT.test(path)
             ? new Blob([$("#code").value])
             : await (await byPath(path.split("/"))).handle.getFile();
-        return `<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#eee"><img style="max-width:100%" alt="" src="${await dataUrl(f, path)}">`;
+        const src = await dataUrl(f, path);
+        const el = AUD.test(path)
+          ? `<audio controls src="${src}"></audio>`
+          : VID.test(path)
+            ? `<video controls style="max-width:100%;max-height:100vh" src="${src}"></video>`
+            : `<img style="max-width:100%" alt="" src="${src}">`;
+        return `<body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#eee">${el}<script>${KEYFWD}<\/script>`;
       }
       async function renderView() {
         const my = ++token,
@@ -1187,7 +1452,11 @@ button.addEventListener("click", function () {
               href,
             );
             hist.push({
-              type: PAGE.test(n.name) ? "page" : IMG.test(n.name) ? "image" : "unsupported",
+              type: PAGE.test(n.name)
+                ? "page"
+                : IMG.test(n.name) || AUD.test(n.name) || VID.test(n.name)
+                  ? "image"
+                  : "unsupported",
               path: n.path,
             });
           } catch {
@@ -1209,16 +1478,33 @@ button.addEventListener("click", function () {
         if (sel.kind === "directory") return { h: sel.handle, path: sel.path };
         return { h: sel.parent, path: dirname(sel.path) };
       }
+      async function existingNames(dir) {
+        const set = new Set();
+        for await (const [n] of dir.entries()) set.add(n);
+        return set;
+      }
+      const nameCheck = (names, orig) => (n) =>
+        !n
+          ? "Please type a name."
+          : !validName(n)
+            ? "Names can't contain / \\ : * ? \" < > |"
+            : n !== orig && names.has(n)
+              ? '"' + n + '" is already used here.'
+              : "";
       async function create(kind) {
         const t = targetDir();
-        const name = prompt(
-          kind === "file"
-            ? "Name of the new file (for example page.html)"
-            : "Name of the new folder",
-        );
+        const names = await existingNames(t.h);
+        const name = await ask({
+          title: kind === "file" ? "New file" : "New folder",
+          message:
+            kind === "file"
+              ? "Name of the new file (for example page.html)"
+              : "Name of the new folder",
+          input: true,
+          ok: "Create",
+          validate: nameCheck(names),
+        });
         if (!name) return;
-        if (!validName(name)) return say("Names can't contain / \\ : * ? \" < > |");
-        if (await exists(t.h, name)) return say('"' + name + '" already exists here.');
         await flush();
         if (kind === "file") await t.h.getFileHandle(name, { create: true });
         else await t.h.getDirectoryHandle(name, { create: true });
@@ -1238,10 +1524,16 @@ button.addEventListener("click", function () {
       }
       async function rename() {
         if (!sel || !sel.path) return say("Pick a file or folder first.");
-        const name = prompt("New name", sel.name);
+        const names = await existingNames(sel.parent);
+        const name = await ask({
+          title: "Rename",
+          message: 'New name for "' + sel.name + '"',
+          input: true,
+          value: sel.name,
+          ok: "Rename",
+          validate: nameCheck(names, sel.name),
+        });
         if (!name || name === sel.name) return;
-        if (!validName(name)) return say("Names can't contain / \\ : * ? \" < > |");
-        if (await exists(sel.parent, name)) return say('"' + name + '" already exists here.');
         await flush();
         const old = sel.path,
           np = dirname(old) ? dirname(old) + "/" + name : name;
@@ -1257,7 +1549,19 @@ button.addEventListener("click", function () {
       }
       async function remove() {
         if (!sel || !sel.path) return say("Pick a file or folder first.");
-        if (!confirm('Delete "' + sel.name + "\"? This can't be undone.")) return;
+        const isDir = sel.kind === "directory";
+        const ok = await ask({
+          title: isDir ? "Delete folder?" : "Delete file?",
+          message:
+            '"' +
+            sel.name +
+            '"' +
+            (isDir ? " and everything inside it" : "") +
+            " will be deleted. This can't be undone.",
+          ok: "Delete",
+          danger: true,
+        });
+        if (!ok) return;
         await flush();
         const p = sel.path;
         await sel.parent.removeEntry(sel.name, { recursive: true });
@@ -1266,7 +1570,6 @@ button.addEventListener("click", function () {
         await refreshTree();
         say("Deleted.", true);
       }
-
       /* ---------- Import / export ---------- */
       async function addDir(dir, z) {
         for await (const [n, h] of dir.entries()) {
@@ -1282,44 +1585,146 @@ button.addEventListener("click", function () {
         await addDir(root, z);
         const a = document.createElement("a");
         a.href = URL.createObjectURL(await z.generateAsync({ type: "blob" }));
-        a.download = (rootName || "project") + ".zip";
+        a.download =
+          "webstudio-" +
+          ((rootName || "project").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "project") +
+          ".zip";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
         say("Exported " + a.download, true);
       }
-      $("#impInput").onchange = async (e) => {
-        const files = [...e.target.files];
-        e.target.value = "";
-        if (!files.length) return;
-        const t = targetDir();
-        let n = 0;
+      async function pathExists(dir, parts) {
+        let d = dir;
+        for (let i = 0; i < parts.length; i++) {
+          if (i === parts.length - 1) return exists(d, parts[i]);
+          try {
+            d = await d.getDirectoryHandle(parts[i]);
+          } catch {
+            return false;
+          }
+        }
+        return false;
+      }
+      // items: [{ parts: ["folder", "file.png"], blob }]. A top-level .zip is unpacked.
+      async function importItems(items, targetPath) {
+        const dst = nodes.get(targetPath);
+        if (!dst) return;
         try {
           await flush();
-          for (const f of files) {
-            if (/\.zip$/i.test(f.name)) {
+          let files = [];
+          for (const it of items) {
+            if (it.parts.length === 1 && /\.zip$/i.test(it.parts[0])) {
               if (!window.JSZip)
                 return say("The zip library did not load. Check your internet connection.");
-              const z = await JSZip.loadAsync(f);
+              const z = await JSZip.loadAsync(it.blob);
               for (const en of Object.values(z.files)) {
                 if (en.dir) continue;
                 const parts = en.name.split("/").filter(Boolean);
-                if (!parts.length || parts.some((s) => s === "..")) continue;
-                await put(t.h, parts, await en.async("blob"));
-                n++;
+                if (!parts.length || parts.includes("..")) continue;
+                files.push({ parts, blob: await en.async("blob") });
               }
-            } else {
-              await put(t.h, [f.name], f);
-              n++;
-            }
+            } else files.push(it);
           }
-          if (t.path) expanded.add(t.path);
+          files = files.filter(
+            (f) =>
+              !/^(\.DS_Store|Thumbs\.db)$/i.test(f.parts.at(-1)) && !f.parts.includes("__MACOSX"),
+          );
+          if (!files.length) return say("Nothing to import.");
+          let clashes = 0;
+          for (const f of files) if (await pathExists(dst.handle, f.parts)) clashes++;
+          if (clashes) {
+            const ok = await ask({
+              title: "Replace existing files?",
+              message:
+                clashes +
+                (clashes > 1 ? " files" : " file") +
+                ' with the same name already exist in "' +
+                (targetPath || rootName) +
+                '" and will be replaced.',
+              ok: "Replace",
+              danger: true,
+            });
+            if (!ok) return say("Import cancelled.");
+          }
+          let n = 0;
+          for (const f of files) {
+            await put(dst.handle, f.parts, f.blob);
+            if (++n % 20 === 0) say("Importing… " + n + "/" + files.length);
+          }
+          if (targetPath) expanded.add(targetPath);
           await refreshTree();
           if (cur && nodes.get(cur.path)) await openFile(nodes.get(cur.path));
-          say("Imported " + n + " file(s) into " + (t.path || rootName), true);
+          say("Imported " + n + " file(s) into " + (targetPath || rootName), true);
         } catch (err) {
           say("Import failed: " + err.message);
         }
+      }
+      $("#impInput").onchange = async (e) => {
+        const files = [...e.target.files];
+        e.target.value = "";
+        if (files.length)
+          await importItems(
+            files.map((f) => ({ parts: [f.name], blob: f })),
+            targetDir().path,
+          );
       };
+
+      /* ---------- Drop files, folders and zips from outside the page ---------- */
+      async function readEntry(en, prefix = []) {
+        if (en.isFile) {
+          const f = await new Promise((ok, no) => en.file(ok, no));
+          return [{ parts: [...prefix, en.name], blob: f }];
+        }
+        const out = [],
+          r = en.createReader();
+        for (;;) {
+          const batch = await new Promise((ok, no) => r.readEntries(ok, no));
+          if (!batch.length) break;
+          for (const c of batch) out.push(...(await readEntry(c, [...prefix, en.name])));
+        }
+        return out;
+      }
+      const isExternal = (e) =>
+        dragPath === null &&
+        [...((e.dataTransfer && e.dataTransfer.types) || [])].includes("Files");
+      function dropTargetPath(e) {
+        const row = e.target.closest && e.target.closest(".row");
+        const n = row && nodes.get(row.dataset.path);
+        return !n ? "" : n.kind === "directory" ? n.path : dirname(n.path);
+      }
+      function clearDropMarks() {
+        $("#files").classList.remove("dropzone");
+        document.querySelectorAll(".row.drop").forEach((r) => r.classList.remove("drop"));
+      }
+      $("#files").addEventListener("dragover", (e) => {
+        if (!isExternal(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        clearDropMarks();
+        const p = dropTargetPath(e);
+        const row = p && document.querySelector('#tree .row[data-path="' + CSS.escape(p) + '"]');
+        if (row) row.classList.add("drop");
+        else $("#files").classList.add("dropzone");
+      });
+      $("#files").addEventListener("dragleave", (e) => {
+        if (!$("#files").contains(e.relatedTarget)) clearDropMarks();
+      });
+      $("#files").addEventListener("drop", async (e) => {
+        if (!isExternal(e)) return;
+        e.preventDefault();
+        clearDropMarks();
+        const target = dropTargetPath(e);
+        // read the dropped items synchronously, before any await
+        const list = [...e.dataTransfer.items]
+          .filter((i) => i.kind === "file")
+          .map((i) => ({ entry: i.webkitGetAsEntry && i.webkitGetAsEntry(), file: i.getAsFile() }));
+        const items = [];
+        for (const { entry, file } of list) {
+          if (entry) items.push(...(await readEntry(entry)));
+          else if (file) items.push({ parts: [file.name], blob: file });
+        }
+        await importItems(items, target);
+      });
 
       /* ---------- Lucide icons (inline, so they also work offline) ---------- */
       const ICONS = {
@@ -1381,7 +1786,10 @@ button.addEventListener("click", function () {
       function copyItem() {
         if (!sel || !sel.path) return;
         clip = sel;
-        say('Copied "' + sel.name + '". Right-click a folder and choose Paste.', true);
+        say(
+          'Copied "' + sel.name + '". Press Ctrl+V in the explorer or choose Paste in the menu.',
+          true,
+        );
       }
       async function uniqueName(dir, name) {
         if (!(await exists(dir, name))) return name;
@@ -1488,7 +1896,7 @@ button.addEventListener("click", function () {
         btn.title = on ? onLabel : offLabel;
         btn.setAttribute("aria-label", btn.title);
       }
-      $("#toggleFiles").onclick = () => {
+      function toggleFiles() {
         const min = $("#files").classList.toggle("min");
         $("main").classList.toggle("fmin", min);
         setToggle(
@@ -1499,7 +1907,8 @@ button.addEventListener("click", function () {
           "Minimize explorer",
         );
         $("#toggleFiles").setAttribute("aria-expanded", String(!min));
-      };
+      }
+      $("#toggleFiles").onclick = toggleFiles;
       function toggleMax() {
         const on = document.body.classList.toggle("pmax");
         setToggle(
@@ -1511,13 +1920,140 @@ button.addEventListener("click", function () {
         );
       }
       $("#maxView").onclick = toggleMax;
+      $("#ehead").addEventListener("dblclick", (e) => {
+        if (!e.target.closest("button")) toggleFiles();
+      });
+      $("#vhead").addEventListener("dblclick", (e) => {
+        if (!e.target.closest("button")) toggleMax();
+      });
+
+      /* ---------- Keyboard: pane shortcuts and explorer navigation ---------- */
+      const inPane = (id) => $(id).contains(document.activeElement);
+      const maximized = () => document.body.classList.contains("pmax");
+      const PANE = { files: "#files", code: "#edit", preview: "#view" };
+      function markActive(sec) {
+        document
+          .querySelectorAll("main > section")
+          .forEach((s) => s.classList.toggle("active", s === sec));
+      }
+      function focusPane(which) {
+        if (which === "files") $("#tree").focus();
+        else if (which === "code") ($("#code").disabled ? $("#edit") : $("#code")).focus();
+        else $("#frame").focus();
+        markActive($(PANE[which]));
+      }
+      const paneOf = (el) => el.closest && el.closest("main > section");
+      document.addEventListener("focusin", (e) => {
+        const sec = paneOf(e.target);
+        if (sec) markActive(sec);
+      });
+      // focus moving into the preview frame does not fire focusin in this document
+      addEventListener("blur", () => {
+        if (document.activeElement === $("#frame")) markActive($("#view"));
+      });
+      // clicking a pane (header, toolbar, blank area) makes it the active pane
+      document.addEventListener("mousedown", (e) => {
+        const sec = paneOf(e.target);
+        if (!sec) return;
+        markActive(sec);
+        if (e.target.closest(".title, .bar") && !e.target.closest("button")) {
+          e.preventDefault();
+          focusPane({ files: "files", edit: "code", view: "preview" }[sec.id]);
+        }
+      });
+      function shortcut(k) {
+        if (!((k.ctrlKey || k.metaKey) && k.shiftKey)) return false;
+        const code = k.code || "";
+        if (code === "Digit1" || code === "Numpad1") {
+          if (maximized()) toggleMax();
+          if (inPane("#files")) {
+            toggleFiles();
+            if (!$("#files").classList.contains("min")) focusPane("files");
+          } else {
+            if ($("#files").classList.contains("min")) toggleFiles();
+            focusPane("files");
+          }
+        } else if (code === "Digit2" || code === "Numpad2") {
+          if (maximized()) toggleMax();
+          if (!inPane("#edit")) focusPane("code");
+        } else if (code === "Digit3" || code === "Numpad3") {
+          if (inPane("#view")) toggleMax();
+          else focusPane("preview");
+        } else if ((k.key || "").toLowerCase() === "f") cleanUp();
+        else return false;
+        return true;
+      }
+      document.addEventListener("keydown", (e) => {
+        if (shortcut(e)) e.preventDefault();
+      });
+      addEventListener("message", (e) => {
+        if (e.source !== $("#frame").contentWindow || !e.data || !e.data.studioKey) return;
+        if (e.data.studioKey.key === "Escape") {
+          if (maximized()) toggleMax();
+        } else shortcut(e.data.studioKey);
+      });
+
+      function setSel(n) {
+        sel = n;
+        const rows = [...$("#tree").querySelectorAll(".row")];
+        rows.forEach((r) => r.classList.toggle("sel", r.dataset.path === n.path));
+        const r = rows.find((x) => x.dataset.path === n.path);
+        if (r) r.scrollIntoView({ block: "nearest" });
+      }
+      function moveSel(delta) {
+        const rows = [...$("#tree").querySelectorAll(".row")];
+        if (!rows.length) return;
+        let i = rows.findIndex((r) => sel && r.dataset.path === sel.path);
+        i = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + delta));
+        setSel(nodes.get(rows[i].dataset.path));
+        if (sel && sel.kind === "file") openFile(sel);
+      }
+      async function setExpanded(p, on) {
+        if (on) expanded.add(p);
+        else expanded.delete(p);
+        await refreshTree();
+      }
+      $("#tree").addEventListener("keydown", async (e) => {
+        if (e.target.closest("button")) return;
+        const k = e.key,
+          mod = (e.ctrlKey || e.metaKey) && !e.shiftKey,
+          low = k.toLowerCase(),
+          n = sel,
+          isDir = n && n.kind === "directory" && n.path;
+        if (k === "ArrowDown" || k === "ArrowUp") {
+          e.preventDefault();
+          moveSel(k === "ArrowDown" ? 1 : -1);
+        } else if (k === "Enter") {
+          e.preventDefault();
+          if (n) await pick(n.path);
+        } else if (k === "ArrowRight") {
+          e.preventDefault();
+          if (isDir && !expanded.has(n.path)) await setExpanded(n.path, true);
+        } else if (k === "ArrowLeft") {
+          e.preventDefault();
+          if (isDir && expanded.has(n.path)) await setExpanded(n.path, false);
+          else if (n && n.path && nodes.get(dirname(n.path))) setSel(nodes.get(dirname(n.path)));
+        } else if (mod && low === "c") {
+          e.preventDefault();
+          copyItem();
+        } else if (mod && (low === "v" || low === "p")) {
+          e.preventDefault();
+          await pasteItem();
+        } else if (k === "F2") {
+          e.preventDefault();
+          await rename();
+        } else if (k === "Delete") {
+          e.preventDefault();
+          await remove();
+        }
+      });
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && document.body.classList.contains("pmax")) toggleMax();
       });
 
       /* ---------- Wire up ---------- */
       $("#openFolder").onclick = openFolder;
-      $("#tempWs").onclick = tempWorkspace;
+      $("#tempWs").onclick = tempClick;
       $("#imp").onclick = () => $("#impInput").click();
       $("#exp").onclick = exportZip;
       if (!("showDirectoryPicker" in window)) {
@@ -1525,7 +2061,7 @@ button.addEventListener("click", function () {
         $("#openFolder").title =
           "Your browser can't open folders. Try Chrome or Edge on a computer or Chromebook.";
       }
-      tempWorkspace().then(() =>
+      useTemp(false).then(() =>
         say(
           window.showDirectoryPicker
             ? 'Ready. Click "Open folder" to work in a real folder, or play in the temporary workspace.'
